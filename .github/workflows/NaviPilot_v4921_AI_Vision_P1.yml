@@ -3881,7 +3881,7 @@ jobs:
             count=s.count(old)
             if count!=1:raise RuntimeError(f'{label}: exact anchor not unique: {count}')
             s=s.replace(old,new,1)
-        marker=r'(?m)^([ \t]*)renderLayout\(\)[ \t]*\n\1// This is read-only loading of the saved C4 Carrot web URL'
+        marker=r'(?m)^([ \t]*)renderLayout\(\)[ \t]*(?=\n\1// Startup C4 ownership is handled only by the canonical connectCarrot\(\) path\.)'
         found=list(re.finditer(marker,s))
         if len(found)!=1:raise RuntimeError(f'startup Carrot view insertion: {len(found)}')
         m=found[0]
@@ -3890,9 +3890,8 @@ jobs:
             layoutPrefs().edit().putBoolean("carrot_vision_only", true)
                 .putBoolean("np_real_camera_4912_once", true).apply()
         }
-        renderLayout()
-        // This is read-only loading of the saved C4 Carrot web URL'''
-        s=s[:m.start()]+('\n'+indent).join(insert.split('\n'))+s[m.end():]
+        renderLayout()'''
+        s=s[:m.start()]+indent+('\n'+indent).join(insert.split('\n'))+s[m.end():]
         once('window.__npAutoOpenTpms&&window.__npAutoOpenTpms();','', 'legacy automatic TPMS dialog')
         once('window.__npTpmsToggle && window.__npTpmsToggle();',
              'window.__npToggleTpms4912 && window.__npToggleTpms4912();', 'native TPMS enlargement button')
