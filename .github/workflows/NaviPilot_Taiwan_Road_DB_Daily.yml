@@ -11,7 +11,7 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 100
     steps:
     - uses: actions/checkout@v4
     - uses: actions/setup-python@v5
@@ -25,16 +25,41 @@ jobs:
         python3 -m venv /tmp/np4923-venv
         /tmp/np4923-venv/bin/pip install --disable-pip-version-check 'osmium==4.3.1'
         mkdir -p /tmp/np4923-data
-        # Both hosts serve public Geofabrik data; never use the private/internal extract.
+        # Use the verified public endpoint. Keep partial bytes only for the same upstream checksum.
         PBF=/tmp/np4923-data/taiwan.osm.pbf
+        URL=https://download.geofabrik.de/asia/taiwan-latest.osm.pbf
         fetched=0
-        for host in download.geofabrik.de download-ext2.geofabrik.de; do
-          url="https://$host/asia/taiwan-latest.osm.pbf"
-          rm -f "$PBF.part" "$PBF.md5"
-          echo "Downloading public Taiwan extract from $host"
-          if timeout 420s curl --fail --location --proto '=https' --proto-redir '=https' --retry 2 --retry-all-errors --retry-delay 5 --retry-max-time 90 --connect-timeout 20 --max-time 300 --output "$PBF.part" "$url" && \
-             timeout 90s curl --fail --location --proto '=https' --proto-redir '=https' --retry 2 --retry-all-errors --retry-delay 5 --connect-timeout 15 --max-time 30 --output "$PBF.md5" "$url.md5" && \
-             python3 - "$PBF.part" "$PBF.md5" <<'NP_CHECK_PBF'
+        rm -f "$PBF.part" "$PBF.md5" "$PBF.md5.new"
+        for attempt in 1 2 3; do
+          echo "Taiwan extract download attempt $attempt/3"
+          if ! curl --fail --location --proto '=https' --proto-redir '=https' --retry 2 --retry-delay 5 --connect-timeout 30 --max-time 60 --silent --show-error --output "$PBF.md5.new" "$URL.md5"; then
+            echo '::warning::Could not retrieve upstream checksum; retrying.'
+            sleep 5
+            continue
+          fi
+          if ! python3 - "$PBF.md5.new" <<'NP_CHECK_MD5'
+        import pathlib,re,sys
+        v=pathlib.Path(sys.argv[1]).read_text().split()
+        assert v and re.fullmatch(r'[0-9a-fA-F]{32}',v[0]), 'Invalid upstream checksum'
+        NP_CHECK_MD5
+          then
+            echo '::warning::Upstream checksum was invalid; retrying.'
+            sleep 5
+            continue
+          fi
+          if ! cmp -s "$PBF.md5.new" "$PBF.md5"; then
+            rm -f "$PBF.part"
+          fi
+          mv "$PBF.md5.new" "$PBF.md5"
+          resume=()
+          if [ -s "$PBF.part" ]; then
+            resume=(--continue-at -)
+            echo "Resuming existing partial extract ($(stat -c %s "$PBF.part") bytes)"
+          fi
+          rc=0
+          curl --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 30 --max-time 1200 --speed-limit 1024 --speed-time 120 --progress-bar "${resume[@]}" --output "$PBF.part" "$URL" || rc=$?
+          # Verify even after a transport error, in case all bytes arrived before disconnect.
+          if [ -s "$PBF.part" ] && python3 - "$PBF.part" "$PBF.md5" <<'NP_CHECK_PBF'
         import hashlib,pathlib,re,sys
         p,m=map(pathlib.Path,sys.argv[1:]); token=m.read_text().split()[0]
         assert re.fullmatch(r'[0-9a-fA-F]{32}',token), 'Invalid upstream checksum'
@@ -47,14 +72,19 @@ jobs:
             fetched=1
             break
           fi
-          echo "::warning::Taiwan extract download or checksum failed: $host"
-          rm -f "$PBF.part" "$PBF.md5"
+          # A completed but mismatched transfer, an unsupported range, or an HTTP error
+          # must start fresh. Preserve partial bytes only after recoverable transport errors.
+          case "$rc" in
+            18|28|52|55|56) echo '::warning::Interrupted transfer; will resume if checksum is unchanged.' ;;
+            *) rm -f "$PBF.part"; echo "::warning::Transfer not reusable (curl exit $rc); retry from start." ;;
+          esac
+          sleep 5
         done
         if [ "$fetched" != 1 ]; then
-          echo '::error::Both public Geofabrik download endpoints failed; no incomplete data will be packaged.'
+          echo '::error::Public Geofabrik download failed after 3 attempts; no incomplete data will be packaged.'
           exit 1
         fi
-        rm -f "$PBF.md5"
+        rm -f "$PBF.md5" "$PBF.md5.new"
         cat > /tmp/np4923_build_db.py <<'NP4923_BUILD_DB'
         import sys, sqlite3, math, re, pathlib, gzip, shutil, hashlib, datetime, json, os
         import osmium
@@ -142,3 +172,17 @@ jobs:
         fi
         gh release upload "$TAG" /tmp/np-road-release/tw_roads_LICENSE.txt --clobber
         gh release upload "$TAG" /tmp/np-road-release/tw_roads_meta.json --clobber
+    - name: Prepare validated road cache for APK builds
+      id: np_road_date
+      shell: bash
+      run: |
+        set -euo pipefail
+        echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+        mkdir -p /tmp/np-road-cache-v1
+        cp app/src/main/assets/tw_roads.sqlite.gz app/src/main/assets/tw_roads_meta.json app/src/main/assets/tw_roads_LICENSE.txt /tmp/np-road-cache-v1/
+    - name: Save validated road database for APK builds
+      uses: actions/cache/save@v4
+      continue-on-error: true
+      with:
+        path: /tmp/np-road-cache-v1
+        key: np-tw-road-db-v1-${{ steps.np_road_date.outputs.day }}
