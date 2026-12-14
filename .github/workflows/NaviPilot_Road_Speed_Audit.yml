@@ -1,0 +1,104 @@
+name: Audit NaviPilot offline road speed coverage
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Optional APK build run ID (blank = newest available road database artifact)'
+        required: false
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Select existing road database artifact
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_RUN: ${{ inputs.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "$REQUESTED_RUN" ]]; then
+            [[ "$REQUESTED_RUN" =~ ^[0-9]+$ ]]
+            RUN_ID="$REQUESTED_RUN"
+          else
+            RUN_ID=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?name=Taiwan-OSM-offline-roads-ODbL&per_page=100" --jq '.artifacts[] | select(.expired==false and .workflow_run!=null) | .workflow_run.id' | sed -n '1p')
+          fi
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo 'No existing road DB artifact found; enter a successful APK build run ID.'; exit 1; }
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+      - name: Download existing road DB (no APK compilation)
+        uses: actions/download-artifact@v4
+        with:
+          name: Taiwan-OSM-offline-roads-ODbL
+          run-id: ${{ steps.source.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: road-input
+      - name: Verify hash, calculate coverage and reproduce matcher
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /tmp/np_audit.py <<'PY_AUDIT'
+          import csv, gzip, hashlib, json, math, sqlite3, sys, pathlib, tempfile, random, collections
+          root=pathlib.Path(sys.argv[1]); out=pathlib.Path(sys.argv[2]); out.mkdir(parents=True,exist_ok=True)
+          m=json.loads((root/'tw_roads_meta.json').read_text()); assert m['schema']=='1'; assert m['license']=='ODbL-1.0'
+          with tempfile.TemporaryDirectory() as tmp:
+              db=pathlib.Path(tmp)/'roads.sqlite'; digest=hashlib.sha256(); total=0
+              with gzip.open(root/'tw_roads.sqlite.gz','rb') as src, db.open('wb') as dst:
+                  while chunk:=src.read(1024*1024):
+                      total+=len(chunk); assert total<=int(m['db_bytes']); digest.update(chunk); dst.write(chunk)
+              assert total==int(m['db_bytes']) and digest.hexdigest()==m['db_sha256']
+              c=sqlite3.connect(db.as_uri()+'?mode=ro',uri=True); assert c.execute('PRAGMA quick_check').fetchone()[0]=='ok'; assert c.execute('PRAGMA user_version').fetchone()[0]==1
+              # OSM ways and segment-length coverage, not counts of named roads.
+              counts=collections.defaultdict(lambda:[0,0,0.,0.]); rng=random.Random(49239); samples=collections.defaultdict(list); seen=collections.Counter()
+              for way,kind,speed,a,b,d,e in c.execute('SELECT way,kind,speed,a,b,c,d FROM segments'):
+                  length=111320*math.hypot((d-a)/1e6,(e-b)/1e6*math.cos(math.radians((a+d)/2e6)))
+                  v=counts[kind]; v[2]+=length; v[3]+=length if 5<=speed<=140 else 0
+                  if 5<=speed<=140:
+                      seen[kind]+=1; pool=samples[kind]; item=(way,kind,speed,a,b,d,e)
+                      if len(pool)<30: pool.append(item)
+                      else:
+                          j=rng.randrange(seen[kind]);
+                          if j<30: pool[j]=item
+              for kind,n,tagged in c.execute('SELECT kind,COUNT(DISTINCT way),COUNT(DISTINCT CASE WHEN speed BETWEEN 5 AND 140 THEN way END) FROM segments GROUP BY kind'):
+                  counts[kind][0]=n;counts[kind][1]=tagged
+              with (out/'coverage.csv').open('w',newline='',encoding='utf-8-sig') as f:
+                  w=csv.writer(f);w.writerow(['class','ways','usable_speed_ways','way_coverage_pct','segment_km','usable_speed_km','length_coverage_pct'])
+                  for kind,(n,t,l,k) in sorted(counts.items()): w.writerow([kind,n,t,round(100*t/n,2) if n else 0,round(l/1000,2),round(k/1000,2),round(100*k/l,2) if l else 0])
+              def distance(lat,lon,a,b,d,e):
+                  k=111320*math.cos(math.radians(lat));x=(b/1e6-lon)*k;y=(a/1e6-lat)*111320;dx=(e-b)/1e6*k;dy=(d-a)/1e6*111320;den=dx*dx+dy*dy;t=0 if den<=.000001 else min(1,max(0,(-x*dx-y*dy)/den));return math.hypot(x+t*dx,y+t*dy)
+              def lookup(lat,lon,accuracy):
+                  x=math.floor(lat*500);y=math.floor(lon*500);keys=[(x+i)*1000000+y+j for i in (-1,0,1) for j in (-1,0,1)];hits={}
+                  for n,(way,a,b,d,e,speed,kind) in enumerate(c.execute('SELECT way,a,b,c,d,speed,kind FROM segments WHERE tile IN (?,?,?,?,?,?,?,?,?)',keys),1):
+                      if n>50000:return 'dense_tile',None,0
+                      dist=distance(lat,lon,a,b,d,e)
+                      if dist<=35 and (way not in hits or hits[way][0]>dist):hits[way]=(dist,speed,kind)
+                  if not hits:return 'no_nearby_road',None,0
+                  first=min(hits.values(),key=lambda v:v[0]);bound=min(22,accuracy*1.25+5)
+                  if first[0]>bound:return 'no_nearby_road',None,len(hits)
+                  near=[v for v in hits.values() if v[0]<=max(bound,first[0]+10)]
+                  if not 5<=first[1]<=140:return 'matched_road_no_maxspeed',None,len(near)
+                  if any(v[1]!=first[1] for v in near):return 'ambiguous_nearby_roads',None,len(near)
+                  return 'matched_candidate',first[1],len(near)
+              results=collections.Counter(); per=collections.Counter()
+              with (out/'matcher_samples.csv').open('w',newline='',encoding='utf-8-sig') as f:
+                  w=csv.writer(f);w.writerow(['osm_way','class','expected_tagged_speed','simulated_accuracy_m','reason','matched_speed','nearby','correct'])
+                  for kind,pool in sorted(samples.items()):
+                      for way,_,speed,a,b,d,e in pool:
+                          for accuracy in (3,10,20):
+                              reason,value,near=lookup((a+d)/2e6,(b+e)/2e6,accuracy);correct=value==speed
+                              results[(accuracy,reason)]+=1;per[(accuracy,'correct' if correct else 'unknown' if value is None else 'mismatch')]+=1;w.writerow([way,kind,speed,accuracy,reason,value,near,correct])
+              summary={'database_source_timestamp':m.get('source_timestamp'),'database_hash_verified':True,'osm_way_counts_metadata':{k:m.get(k) for k in ('roads','tagged_roads','segments')},'class_count':len(counts),'tested_tagged_segments':sum(map(len,samples.values())),'match_results':{f'{a}m_{r}':n for (a,r),n in sorted(results.items())},'comparison':{f'{a}m_{r}':n for (a,r),n in sorted(per.items())},'limitations':'Synthetic centerline fixes sampled from already-tagged segments; not field GPS or ground truth. Reimplements current matcher in Python; not Android UI execution. Way counts exclude ways without indexed segments.'}
+              (out/'summary.json').write_text(json.dumps(summary,ensure_ascii=False,indent=2),encoding='utf-8');print(json.dumps(summary,ensure_ascii=False,indent=2));c.close()
+          PY_AUDIT
+          python3 /tmp/np_audit.py road-input road-audit
+          cat road-audit/summary.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload coverage and matcher results
+        uses: actions/upload-artifact@v4
+        with:
+          name: NaviPilot-Road-Speed-Audit
+          path: road-audit/
+          if-no-files-found: error
