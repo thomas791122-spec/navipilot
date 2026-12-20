@@ -1,6 +1,6 @@
 on:
   workflow_dispatch: null
-name: Build NaviPilot Taiwan v4.9.23.19 AI 3D Auto Calibration (signed)
+name: Build NaviPilot Taiwan v4.9.23.20 Road Lane and AI 3D Full Test (signed)
 permissions:
   contents: read
 jobs:
@@ -461,7 +461,111 @@ jobs:
         bash --noprofile --norc -e -o pipefail "$NP_SCRIPT"
     - name: Apply v4.9.8 read-only diagnostic drawer and OpenFreeMap preview
       shell: bash
-      run: "set -euo pipefail\ncat > /tmp/TaiwanExtras498.kt <<'NP_498_KOTLIN'\npackage com.jixiexiaoge.drivingassist\n\nimport android.app.Activity\nimport android.app.AlertDialog\nimport android.content.res.Configuration\nimport android.graphics.Color\nimport android.graphics.drawable.GradientDrawable\nimport android.location.Location\nimport android.os.Handler\nimport android.os.Looper\nimport android.view.Gravity\nimport android.view.ViewGroup\nimport android.webkit.WebView\nimport android.webkit.WebViewClient\nimport android.widget.FrameLayout\nimport android.widget.LinearLayout\nimport android.widget.ScrollView\nimport android.widget.TextView\nimport org.json.JSONObject\nimport org.json.JSONTokener\nimport java.util.Locale\n\n/**\n * NaviPilot Taiwan optional, read-only diagnostic panels.\n * This object only inspects the existing Carrot WebView. It does not open a second\n * Carrot WebSocket, write C4 parameters, or change vehicle control.\n */\ninternal object TaiwanExtras498 {\n    private fun dp(host: Activity, value: Int) =\n        (value * host.resources.displayMetrics.density + 0.5f).toInt()\n\n    private fun pillBackground(host: Activity): GradientDrawable = GradientDrawable().apply {\n        setColor(Color.argb(214, 12, 60, 58))\n        cornerRadius = dp(host, 11).toFloat()\n        setStroke(dp(host, 1), Color.rgb(57, 196, 161))\n    }\n\n    /** Wrap the existing WebView once: preserve its instance and weighted height. */\n    fun installCameraTab(host: Activity, cameraPanel: LinearLayout, carrot: WebView,\n                         openDetails: () -> Unit) {\n        val parent = carrot.parent as? LinearLayout ?: return\n        if (parent !== cameraPanel) return\n        val index = parent.indexOfChild(carrot)\n        val layout = carrot.layoutParams as? LinearLayout.LayoutParams ?: return\n        parent.removeView(carrot)\n        val wrapper = FrameLayout(host)\n        wrapper.addView(carrot, FrameLayout.LayoutParams(\n            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))\n        val tab = TextView(host).apply {\n            text = \"資訊\"\n            textSize = 11f\n            setTextColor(Color.WHITE)\n            gravity = Gravity.CENTER\n            background = pillBackground(host)\n            contentDescription = \"展開 NaviPilot 車況與診斷資料\"\n            setOnClickListener { openDetails() }\n        }\n        wrapper.addView(tab, FrameLayout.LayoutParams(dp(host, 32), dp(host, 68),\n            Gravity.START or Gravity.CENTER_VERTICAL).apply { leftMargin = dp(host, 2) })\n        parent.addView(wrapper, index, layout)\n    }\n\n    fun showDiagnostics(host: Activity, carrot: WebView?, gps: Location?) {\n        val outer = ScrollView(host).apply { setBackgroundColor(Color.rgb(11, 27, 33)) }\n        val content = LinearLayout(host).apply {\n            orientation = LinearLayout.VERTICAL\n            setPadding(dp(host, 16), dp(host, 14), dp(host, 16), dp(host, 18))\n        }\n        outer.addView(content)\n        fun paragraph(text: String, prominent: Boolean = false): TextView = TextView(host).apply {\n            this.text = text\n            textSize = if (prominent) 15f else 13f\n            setTextColor(if (prominent) Color.rgb(118, 236, 201) else Color.rgb(222, 241, 238))\n            setPadding(0, dp(host, if (prominent) 12 else 7), 0, dp(host, 7))\n            content.addView(this)\n        }\n        paragraph(\"車輛 / 模型 / 連線資料\", true)\n        val gpsText = gps?.takeIf { it.hasAccuracy() && it.accuracy.isFinite() }\n            ?.let { \"GPS 精度約 ${it.accuracy.toInt()} m\" } ?: \"GPS 精度：尚未取得\"\n        paragraph(gpsText)\n        val liveText = paragraph(\"等待 C4 資料...\\n原版的車端寫入控制在此版本未啟用。\")\n        paragraph(\"原版功能索引（分階段整合）\", true)\n        paragraph(\"已列入此面板：車速、巡航、方向盤角度、胎壓、模型線、雷達追蹤狀態。\\n\" +\n            \"導航路線、道路辨識、裝置健康、操作紀錄、進階控制將逐項加入；此處不會假裝已支援。\")\n        paragraph(\"資料僅供監看；未接收到有效 C4 資料時一律顯示『—』。側車資訊不構成盲點安全判斷。\")\n        val dialog = AlertDialog.Builder(host).setTitle(\"NaviPilot · 完整資訊\")\n            .setView(outer).setPositiveButton(\"關閉\", null).create()\n        val handler = Handler(Looper.getMainLooper())\n        var running = true\n        val poll = object : Runnable {\n            override fun run() {\n                if (!running || host.isFinishing || host.isDestroyed) return\n                if (carrot == null || carrot.url.isNullOrBlank() || carrot.url == \"about:blank\") {\n                    liveText.text = \"C4 未連線／正在等待 Carrot Web。\\n\" +\n                        \"車輛控制：未啟用；道路模式：尚未辨識。\"\n                } else {\n                    runCatching {\n                        carrot.evaluateJavascript(CARROT_READONLY_SNAPSHOT) { response ->\n                            if (running && dialog.isShowing) {\n                                liveText.text = renderStatus(response)\n                            }\n                        }\n                    }.onFailure { liveText.text = \"無法取得 C4 即時資料。\" }\n                }\n                handler.postDelayed(this, 1600L)\n            }\n        }\n        dialog.setOnDismissListener { running = false; handler.removeCallbacks(poll) }\n        dialog.show()\n        handler.post(poll)\n    }\n\n    private fun renderStatus(encoded: String?): String {\n        if (encoded.isNullOrBlank() || encoded == \"null\") return \"C4 回應尚未就緒。\"\n        return try {\n            val value = JSONTokener(encoded).nextValue()\n            val root = when (value) {\n                is JSONObject -> value\n                is String -> JSONObject(value)\n                else -> return \"C4 回應格式不支援。\"\n            }\n            if (root.has(\"error\")) return \"C4 讀取異常：${root.optString(\"error\").take(100)}\"\n            if (!root.optBoolean(\"ready\", false)) return \"C4 尚未提供即時車輛資料。\"\n            fun number(key: String, suffix: String = \"\", decimals: Int = 0): String {\n                val n = root.optDouble(key, Double.NaN)\n                return if (!n.isFinite()) \"—\" else\n                    String.format(Locale.TAIWAN, \"%1$.${decimals}f\", n) + suffix\n            }\n            val tpms = root.optJSONObject(\"tpms\")\n            fun pressure(key: String): String {\n                val n = tpms?.optDouble(key, Double.NaN) ?: Double.NaN\n                return if (!n.isFinite() || n !in 5.0..100.0) \"—\" else\n                    String.format(Locale.TAIWAN, \"%.0f\", n)\n            }\n            val roadType = root.optInt(\"roadType\", -1)\n            val roadText = when (roadType) {\n                0 -> \"高速候選（僅資料來源代碼，未交叉確認）\"\n                6 -> \"快速道路候選（未交叉確認）\"\n                -1 -> \"未知（尚未完成道路辨識）\"\n                else -> \"道路類型代碼 $roadType（未分類）\"\n            }\n            val laneCount = root.optInt(\"modelLines\", -1)\n            val laneText = if (laneCount < 0) \"—\" else \"$laneCount 條模型線（不是實際車道數）\"\n            val tracks = if (root.isNull(\"leftTracks\") || !root.has(\"leftTracks\")) \"—\" else {\n                \"左 ${root.optInt(\"leftTracks\")}、中 ${root.optInt(\"centerTracks\")}、右 ${root.optInt(\"rightTracks\")}\" \n            }\n            \"C4 資料：已接收到 Web 頁面狀態\\n\" +\n                \"車速：${number(\"speedKph\", \" km/h\", 1)}\\n\" +\n                \"巡航設定：${number(\"cruiseKph\", \" km/h\")}\\n\" +\n                \"方向盤角度：${number(\"steerDeg\", \"°\", 1)}\\n\" +\n                \"前輪胎壓：左 ${pressure(\"fl\")} / 右 ${pressure(\"fr\")} psi\\n\" +\n                \"後輪胎壓：左 ${pressure(\"rl\")} / 右 ${pressure(\"rr\")} psi\\n\" +\n                \"模型：$laneText\\n\" +\n                \"車輛追蹤：$tracks\\n\" +\n                \"道路辨識：$roadText\\n\" +\n                \"彎道減速控制：未啟用（只觀測）\"\n        } catch (_: Exception) {\n            \"C4 資料解析失敗，保持原版導航及車輛控制不變。\"\n        }\n    }\n\n    /** The same Carrot WebView already maintains its own compact-state socket. */\n    private val CARROT_READONLY_SNAPSHOT = \"\"\"(function(){\n      try {\n        const h=window.CarrotHudState||{};\n        const o=window.CarrotOverlayState||{};\n        const c=h.carState||{};\n        const m=o.modelV2||{};\n        const r=o.radarState||null;\n        const tp=c.tpms||window.CarrotHudDataBridge?.deriveVehicleHudPayload?.(h)?.tpms||{};\n        const road=h.carrotNavi?.roadType??o.carrotNavi?.roadType??h.carrotMan?.roadType??null;\n        function leadCount(v){return Array.isArray(v)?v.filter(x=>x&&x.status).length:0;}\n        return JSON.stringify({\n          ready:Object.keys(h).length>0 || Object.keys(o).length>0,\n          speedKph:Number.isFinite(c.vEgo)?c.vEgo*3.6:null,\n          cruiseKph:Number.isFinite(c.vCruiseCluster)?c.vCruiseCluster:null,\n          steerDeg:Number.isFinite(c.steeringAngleDeg)?c.steeringAngleDeg:null,\n          tpms:tp,\n          modelLines:Array.isArray(m.laneLines)?m.laneLines.length:null,\n          leftTracks:r?leadCount(r.leadsLeft):null,\n          centerTracks:r?leadCount(r.leadsCenter):null,\n          rightTracks:r?leadCount(r.leadsRight):null,\n          roadType:Number.isInteger(road)?road:null\n        });\n      } catch (e) {return JSON.stringify({error:String(e)});}\n    })()\"\"\"\n\n    /** Optional map-only preview: does not modify the built-in navigational WebView. */\n    fun showMapPreview(host: Activity, gps: Location?) {\n        AlertDialog.Builder(host).setTitle(\"預覽 OpenFreeMap 地圖？\")\n            .setMessage(\"這個畫面會透過網路載入 MapLibre 與 OpenFreeMap 圖磚，並可能傳送目前顯示的地圖範圍。\" +\n                \"它不會取代既有導航地圖，也不會提供 Google 即時路況。\")\n            .setNegativeButton(\"取消\", null)\n            .setPositiveButton(\"開啟預覽\") { _, _ ->\n                val web = WebView(host).apply {\n                    setBackgroundColor(Color.rgb(12, 31, 38))\n                    settings.javaScriptEnabled = true\n                    settings.domStorageEnabled = false\n                    settings.allowFileAccess = false\n                    settings.allowContentAccess = false\n                    settings.mediaPlaybackRequiresUserGesture = true\n                    webViewClient = object : WebViewClient() {\n                        override fun onPageFinished(view: WebView?, url: String?) {\n                            val loc = gps?.takeIf { it.latitude.isFinite() && it.longitude.isFinite() }\n                            if (loc != null && url != \"about:blank\") {\n                                val js = String.format(Locale.US,\n                                    \"window.__np498Position=[%.7f,%.7f];\" +\n                                    \"window.__np498SetCenter&&window.__np498SetCenter(%.7f,%.7f);\",\n                                    loc.longitude, loc.latitude, loc.longitude, loc.latitude)\n                                view?.evaluateJavascript(js, null)\n                            }\n                        }\n                    }\n                    val html = assetsPreview(host)\n                    loadDataWithBaseURL(\"https://openfreemap.org/\", html, \"text/html\", \"UTF-8\", null)\n                }\n                val container = FrameLayout(host).apply {\n                    addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,\n                        dp(host, if (host.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) 300 else 470)))\n                }\n                val alert = AlertDialog.Builder(host)\n                    .setTitle(\"MapLibre · OpenFreeMap（試用）\")\n                    .setView(container)\n                    .setPositiveButton(\"關閉\", null)\n                    .create()\n                alert.setOnDismissListener {\n                    web.stopLoading()\n                    web.loadUrl(\"about:blank\")\n                    (web.parent as? ViewGroup)?.removeView(web)\n                    web.destroy()\n                }\n                alert.show()\n            }.show()\n    }\n\n    private fun assetsPreview(host: Activity): String =\n        host.assets.open(\"np_maplibre_preview_498.html\").bufferedReader(Charsets.UTF_8).use { it.readText() }\n}\nNP_498_KOTLIN\ncat > /tmp/np_maplibre_preview_498.html <<'NP_498_HTML'\n<!doctype html>\n<html lang=\"zh-Hant\"><head><meta charset=\"utf-8\"/>\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,maximum-scale=1\"/>\n<link href=\"https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/5.0.0/maplibre-gl.css\" rel=\"stylesheet\" />\n<style>\nhtml,body,#map{margin:0;height:100%;width:100%;background:#0a202b;color:#e8fcf5;font-family:system-ui,sans-serif}\n solid #236b63;font-size:13px}\n#caption{position:absolute;bottom:12px;left:9px;right:9px;z-index:3;font-size:11px;pointer-events:none;text-shadow:0 1px 3px #000;padding:8px;background:#11212c99;border-radius:8px}\n</style></head><body>\n<div id=\"map\"></div><div id=\"state\">載入 MapLibre／OpenFreeMap 中…</div>\n<div id=\"caption\">獨立新地圖預覽 · 不影響原有導航 · 非即時路況</div>\n<script src=\"https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/5.0.0/maplibre-gl.js\"></script>\n<script>\n(function(){'use strict';\n  const state=document.getElementById('state');\n  const isValid=p=>Array.isArray(p)&&p.length===2&&p.every(v=>Number.isFinite(v));\n  const initial=isValid(window.__np498Position)?window.__np498Position:[120.8,23.6];\n  if (!window.maplibregl) {state.textContent='MapLibre 未載入：請確認網路後重試，原本導航未受影響';return;}\n  if (!maplibregl.supported()) {state.textContent='此手機 WebView 不支援必要的 WebGL，請使用原本地圖';return;}\n  try {\n    const map=new maplibregl.Map({\n      container:'map', style:'https://tiles.openfreemap.org/styles/liberty',\n      center:initial, zoom:initial[0]===120.8?6.5:15, attributionControl:true\n    });\n    map.addControl(new maplibregl.NavigationControl({showCompass:true}), 'bottom-right');\n    map.on('load',()=>{state.textContent='OpenFreeMap 已載入 · 試用地圖'; setTimeout(()=>{state.style.display='none'},2300);\n      if(isValid(window.__np498Position))map.easeTo({center:window.__np498Position,zoom:15});});\n    map.on('error',()=>{state.textContent='圖磚連線異常，可關閉預覽恢復既有地圖';});\n    window.__np498SetCenter=(lon,lat)=>{if(Number.isFinite(lon)&&Number.isFinite(lat))map.easeTo({center:[lon,lat],zoom:15});};\n  } catch(e) {state.textContent='地圖無法初始化：'+String(e).slice(0,85);}\n})();\n</script></body></html>\nNP_498_HTML\ncat > /tmp/np_patch_v498.py <<'NP_498_PATCH'\n#!/usr/bin/env python3\n\"\"\"Add optional read-only original-data drawer and separate new-map preview.\n\nBuild on the reviewed v4.9.7 Taiwan dashboard generator, preserving its\nGoogle sharing, Carrot/Map WebViews, split gestures, and no-car-control policy.\n\"\"\"\nfrom pathlib import Path\nimport re\n\np = Path('app/src/main/java/com/jixiexiaoge/drivingassist/TaiwanDashActivity.kt')\ns = p.read_text(encoding='utf-8')\n\ndef one(old, new, label):\n    global s\n    count = s.count(old)\n    if count != 1:\n        raise RuntimeError('v4.9.8 %s expected one anchor; found %d' % (label, count))\n    s = s.replace(old, new, 1)\n\none('''                npInstallCameraControls()''',\n    '''                npInstallCameraControls()\n                npInstallDataChip()''', 'install discreet info tab')\n\none('''\"⚙ 權限與診斷\"''',\n    '''\"⚙ 權限與診斷\",\n                       \"ⓘ 車況／原版診斷資料\",\n                       \"\U0001F5FA MapLibre 開源地圖預覽\"''',\n    'quick controls menu choices')\none('''4 -> showOptions()''',\n    '''4 -> showOptions()\n                           5 -> npShowReadOnlyDetails()\n                           6 -> npOpenMapPreview()''',\n    'quick controls menu handlers')\n\nhelpers = '''    // v4.9.8: optional native UI. Carrot and navigation views are not recreated.\n    // No 7000 / 7706 / 7714 write operations or auto speed changes.\n    private fun npInstallDataChip() {\n        TaiwanExtras498.installCameraTab(this, cameraPanel, carrot) {\n            npShowReadOnlyDetails()\n        }\n    }\n\n    private fun npShowReadOnlyDetails() {\n        val connectedPage = cameraLive && ::carrot.isInitialized &&\n            isSameCarrot(carrot.url.orEmpty())\n        TaiwanExtras498.showDiagnostics(this, if (connectedPage) carrot else null, lastPosition)\n    }\n\n    private fun npOpenMapPreview() {\n        TaiwanExtras498.showMapPreview(this, lastPosition)\n    }\n\n'''\none('    private fun connectCarrot() {', helpers + '    private fun connectCarrot() {',\n    'optional dashboard helper methods')\np.write_text(s, encoding='utf-8')\n\npackage = Path('app/src/main/java/com/jixiexiaoge/drivingassist')\npackage.joinpath('TaiwanExtras498.kt').write_text(\n    Path('/tmp/TaiwanExtras498.kt').read_text(encoding='utf-8'), encoding='utf-8')\nassets = Path('app/src/main/assets')\nassets.mkdir(parents=True, exist_ok=True)\nassets.joinpath('np_maplibre_preview_498.html').write_text(\n    Path('/tmp/np_maplibre_preview_498.html').read_text(encoding='utf-8'), encoding='utf-8')\n\nb = Path('app/build.gradle.kts')\ng = b.read_text(encoding='utf-8')\nassert g.count('versionName = \"4.9.7-drag-swap-split\"') == 1\nassert 'applicationIdSuffix = \".taiwan\"' in g\nassert 'signingConfig = signingConfigs.getByName(\"release\")' in g\ng = g.replace('versionName = \"4.9.7-drag-swap-split\"',\n              'versionName = \"4.9.8-readonly-diagnostics-map-preview\"', 1)\ng, n = re.subn(r'versionCode = (\\d+)',\n               lambda m: 'versionCode = ' + str(int(m.group(1)) + 1000000), g, count=1)\nassert n == 1\nb.write_text(g, encoding='utf-8')\n\nmanifest = Path('app/src/debug/AndroidManifest.xml')\nm = manifest.read_text(encoding='utf-8')\nassert m.count('NaviPilot Taiwan 4.9.7') == 1\nmanifest.write_text(m.replace('NaviPilot Taiwan 4.9.7',\n                              'NaviPilot Taiwan 4.9.8', 1), encoding='utf-8')\n\nfor token in ('npInstallDataChip()', 'npShowReadOnlyDetails()',\n              'npOpenMapPreview()', 'TaiwanExtras498.showDiagnostics',\n              'TaiwanExtras498.showMapPreview'):\n    assert token in s, token\nassert 'import android.app.Activity' in package.joinpath('TaiwanExtras498.kt').read_text()\nassert 'https://tiles.openfreemap.org/styles/liberty' in assets.joinpath('np_maplibre_preview_498.html').read_text()\nprint('v4.9.8 read-only diagnostics and independent MapLibre/OpenFreeMap preview applied.')\nNP_498_PATCH\npython3 -m py_compile /tmp/np_patch_v498.py\npython3 /tmp/np_patch_v498.py\ngrep -q 'versionName = \"4.9.8-readonly-diagnostics-map-preview\"' app/build.gradle.kts\n"
+      run: |
+        set -euo pipefail
+        file=$(mktemp)
+        base64 -d <<'NP_PACKED20' | gzip -dc > "$file"
+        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
+        NP_PACKED20
+        printf '%s  %s\n' '4f706bbeb03ad8bd32af0396a34efe068f430ea7e51b0ad6a3caadc0dfc61cf7' "$file" | sha256sum -c -
+        bash -n "$file"
+        bash --noprofile --norc -e -o pipefail "$file"
+        rm -f "$file"
     - name: Apply v4.9.9.1 low-speed <70 and normal-speed >=70 shadow test
       shell: bash
       run: |
@@ -1157,223 +1261,63 @@ jobs:
       shell: bash
       run: |
         set -euo pipefail
-        cat > /tmp/np_map_adapter_4999.js <<'NP_JS_4999'
-        // NaviPilot 4.9.9.9: selectable vector basemap. Keeps the existing navigation,
-        // route, markers and touch handlers; only the basemap provider changes.
-        // No camera, cruise or C4 parameter writes.
-        let npBaseMap4999 = 'osm';
-        let npMaplibre4999 = null;
-        let npMaplibreLoading4999 = false;
-        let npLoadTimeout4999 = null;
-        let npRequestedMap4999 = 'openfreemap';
-        const npMapSwitch4999 = document.getElementById('npMapSwitch4999');
-        const npMapStatus4999 = document.getElementById('npMapStatus4999');
-        const npMapContainer4999 = document.getElementById('npMapLibre4999');
-        function npStatus4999(message, isError) {
-          npMapStatus4999.textContent = message;
-          npMapStatus4999.style.display = 'block';
-          npMapStatus4999.style.background = isError ? '#69302fee' : '#13363fee';
-        }
-        function npText4999() {
-          npMapSwitch4999.textContent = npBaseMap4999 === 'openfreemap' ? '地圖：OpenFreeMap ▾' : '地圖：原版 OSM ▾';
-        }
-        function npSaveMap4999(name) {
-          try { localStorage.setItem('np_main_map_4999', name); } catch(e) { /* WebView storage may be unavailable */ }
-        }
-        function npSafeBaseMap4999(reason) {
-          clearTimeout(npLoadTimeout4999);
-          npMaplibreLoading4999 = false;
-          npRequestedMap4999 = 'osm';
-          npBaseMap4999 = 'osm';
-          npMapContainer4999.style.display = 'none';
-          tiles.style.display = 'block';
-          npText4999();
-          render();
-          if (reason) npStatus4999(reason + '；已恢復原版地圖', true);
-          else npMapStatus4999.style.display = 'none';
-          if (reason && npMaplibre4999) {
-            try { npMaplibre4999.remove(); } catch(e) {}
-            npMaplibre4999 = null;
-          }
-        }
-        function npSyncVector4999() {
-          if (npBaseMap4999 !== 'openfreemap' || !npMaplibre4999) return;
-          try {
-            const world = document.getElementById('mapWorld');
-            const wd = world.clientWidth, ht = world.clientHeight;
-            if (npMaplibre4999.__npW !== wd || npMaplibre4999.__npH !== ht) {
-              npMaplibre4999.__npW = wd;
-              npMaplibre4999.__npH = ht;
-              npMaplibre4999.resize();
-            }
-            if (viewLat !== null && viewLon !== null && Number.isFinite(viewLat) && Number.isFinite(viewLon)) {
-              // OSM raster uses 256px tiles. MapLibre uses a 512px zoom convention.
-              // Subtract 1 to keep route, car and speed camera overlays aligned.
-              npMaplibre4999.jumpTo({center: [viewLon, viewLat], zoom: z - 1, bearing: 0, pitch: 0});
-            }
-          } catch(e) { npSafeBaseMap4999('地圖畫面同步失敗'); }
-        }
-        function npSetMap4999(provider, explicit) {
-          const wanted = provider === 'osm' ? 'osm' : 'openfreemap';
-          npRequestedMap4999 = wanted;
-          if (explicit) npSaveMap4999(wanted);
-          if (wanted === 'osm') { npSafeBaseMap4999(''); return; }
-          if (npBaseMap4999 === 'openfreemap') return;
-          if (npMaplibre4999 && npMaplibre4999.isStyleLoaded()) {
-            npBaseMap4999 = 'openfreemap';
-            npMapContainer4999.style.display = 'block';
-            tiles.style.display = 'none';
-            npText4999();
-            npMapStatus4999.style.display = 'none';
-            render();
-            npSyncVector4999();
-            return;
-          }
-          if (npMaplibreLoading4999) return;
-          npMaplibreLoading4999 = true;
-          npStatus4999('正在載入 OpenFreeMap；原版地圖仍可使用…', false);
-          npLoadTimeout4999 = setTimeout(() => npSafeBaseMap4999('OpenFreeMap 載入逾時'), 12000);
-          const init = () => {
-            if (npRequestedMap4999 !== 'openfreemap') return;
-            if (!window.maplibregl || !maplibregl.supported()) {
-              npSafeBaseMap4999('WebView 不支援 MapLibre WebGL'); return;
-            }
-            try {
-              if (!npMaplibre4999) {
-                npMaplibre4999 = new maplibregl.Map({
-                  container: npMapContainer4999,
-                  style: 'https://tiles.openfreemap.org/styles/liberty',
-                  center: [viewLon == null ? 120.8 : viewLon, viewLat == null ? 23.6 : viewLat],
-                  zoom: viewLat == null ? 6.5 : z - 1,
-                  attributionControl: true,
-                  interactive: false,
-                  fadeDuration: 0
-                });
-                npMaplibre4999.on('load', () => {
-                  if (npRequestedMap4999 !== 'openfreemap') return;
-                  clearTimeout(npLoadTimeout4999);
-                  npMaplibreLoading4999 = false;
-                  npBaseMap4999 = 'openfreemap';
-                  npMapContainer4999.style.display = 'block';
-                  tiles.style.display = 'none';
-                  npText4999();
-                  npMapStatus4999.style.display = 'none';
-                  render();
-                  npSyncVector4999();
-                });
-                npMaplibre4999.on('error', () => {
-                  if (npRequestedMap4999 === 'openfreemap' && npBaseMap4999 !== 'openfreemap')
-                    npSafeBaseMap4999('OpenFreeMap 連線或圖資載入失敗');
-                });
-              }
-            } catch(e) { npSafeBaseMap4999('地圖初始化失敗'); }
-          };
-          if (window.maplibregl) { init(); return; }
-          const script = document.createElement('script');
-          script.src = 'https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/5.0.0/maplibre-gl.js';
-          script.async = true;
-          script.onload = init;
-          script.onerror = () => npSafeBaseMap4999('MapLibre 元件下載失敗');
-          document.head.appendChild(script);
-        }
-        function npCycleMap4999() {
-          npSetMap4999(npBaseMap4999 === 'openfreemap' ? 'osm' : 'openfreemap', true);
-        }
-        const npOldRender4999 = render;
-        render = function () { npOldRender4999(); npSyncVector4999(); };
-        npText4999();
-        let npSavedMap4999 = null;
-        try { npSavedMap4999 = localStorage.getItem('np_main_map_4999'); } catch(e) {}
-        npSetMap4999(npSavedMap4999 === 'osm' ? 'osm' : 'openfreemap', false);
-        window.addEventListener('resize', () => { if (npBaseMap4999 === 'openfreemap') requestAnimationFrame(npSyncVector4999); });
-        NP_JS_4999
-        cat > /tmp/np_patch_v4999.py <<'NP_PATCH_4999'
-        from pathlib import Path
-        import re
-        root=Path('app/src/main')
-        p=root/'assets/tw_dashboard_map.html'
-        h=p.read_text(encoding='utf-8')
-        def h_once(old, new, label):
-            global h
-            n=h.count(old)
-            if n != 1:raise RuntimeError(f'v4.9.9.9 {label}: expected 1 anchor, got {n}')
-            h=h.replace(old,new,1)
-        h_once('<div id="mapWorld">', '''<button type="button" id="npMapSwitch4999" onclick="npCycleMap4999()">地圖：載入中…</button>
-        <div id="npMapStatus4999" role="status" aria-live="polite"></div><div id="mapWorld">''','main map root')
-        h_once('<div id="tiles"></div>', '<div id="npMapLibre4999"></div><div id="tiles"></div>','background layer')
-        css='''
-        '''
-        h_once('</style></head><body>',css+'''</style><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/5.0.0/maplibre-gl.css" /></head><body>''','map provider css')
-        match=list(re.finditer(r'(?s)(<script>)(.*?)(</script>)',h))
-        if len(match)!=1:raise RuntimeError(f'v4.9.9.9 expected one inline map script, got {len(match)}')
-        script=match[0].group(2)
-        start='const tx=Math.floor(p.x/256),ty=Math.floor(p.y/256),n=Math.pow(2,z),need={};'
-        end='trace.setAttribute(\'viewBox\''
-        if script.count(start)!=1 or script.count(end)!=1:
-            raise RuntimeError(f'v4.9.9.9 tile render anchors changed: {script.count(start)} {script.count(end)}')
-        a=script.index(start);b=script.index(end,a)
-        segment=script[a:b]
-        wrapped='''if (npBaseMap4999 !== 'openfreemap') {
-        ''' + segment + '''
-        } else {
-          for (const im of Object.values(cache)) im.remove();
-          cache = {};
-        }
-        '''
-        script=script[:a]+wrapped+script[b:]
-        addon=Path('/tmp/np_map_adapter_4999.js').read_text(encoding='utf-8')
-        if 'npCycleMap4999' in script:raise RuntimeError('Map adapter duplicated')
-        script+='\n'+addon+'\n'
-        h=h[:match[0].start(2)]+script+h[match[0].end(2):]
-        p.write_text(h,encoding='utf-8')
-        activity=root/'java/com/jixiexiaoge/drivingassist/TaiwanDashActivity.kt'
-        s=activity.read_text(encoding='utf-8')
-        if s.count('settings.domStorageEnabled = false')!=1:raise RuntimeError('Expected one map WebView DOM storage setting')
-        s=s.replace('settings.domStorageEnabled = false','settings.domStorageEnabled = true',1)
-        menu_anchor='action("🎨 版面與顯示方式") { showDisplayControls() }'
-        if s.count(menu_anchor)!=1:raise RuntimeError('Main map provider menu item anchor changed')
-        s=s.replace(menu_anchor,menu_anchor + '\n        action("🗺 切換主畫面地圖（OpenFreeMap／原版）") {\n            if (mapReady) map.evaluateJavascript("npCycleMap4999()", null)\n            else Toast.makeText(this, "地圖尚未載入", Toast.LENGTH_SHORT).show()\n        }',1)
-        if s.count('版本 v4.9.9.8／資料來源') !=1:raise RuntimeError('About menu anchor changed')
-        s=s.replace('版本 v4.9.9.8／資料來源','版本 v4.9.9.9／資料來源',1)
-        if s.count('NaviPilot Taiwan v4.9.9.8') !=1:raise RuntimeError('About detail anchor changed')
-        s=s.replace('NaviPilot Taiwan v4.9.9.8','NaviPilot Taiwan v4.9.9.9',1)
-        activity.write_text(s,encoding='utf-8')
-        build=Path('app/build.gradle.kts');g=build.read_text(encoding='utf-8')
-        assert g.count('versionName = "4.9.9.8"')==1 and 'applicationIdSuffix = ".taiwan"' in g
-        assert 'signingConfig = signingConfigs.getByName("release")' in g
-        g=g.replace('versionName = "4.9.9.8"','versionName = "4.9.9.9"',1)
-        g,num=re.subn(r'versionCode = (\d+)',lambda m:f'versionCode = {int(m.group(1))+1000000}',g,count=1)
-        assert num==1
-        build.write_text(g,encoding='utf-8')
-        manifest=Path('app/src/debug/AndroidManifest.xml');ms=manifest.read_text(encoding='utf-8')
-        assert ms.count('NaviPilot Taiwan 4.9.9.8')==1
-        manifest.write_text(ms.replace('NaviPilot Taiwan 4.9.9.8','NaviPilot Taiwan 4.9.9.9',1),encoding='utf-8')
-        print('v4.9.9.9: selectable OpenFreeMap main basemap, OSM fallback and preserved route overlays applied')
-        NP_PATCH_4999
-        python3 -m py_compile /tmp/np_patch_v4999.py
-        node --check /tmp/np_map_adapter_4999.js
-        python3 /tmp/np_patch_v4999.py
-        python3 - <<'NP_VERIFY_4999'
-        from pathlib import Path
-        import re
-        h=Path('app/src/main/assets/tw_dashboard_map.html').read_text(encoding='utf-8')
-        assert h.count('id="npMapSwitch4999"')==1
-        assert h.count('id="npMapLibre4999"')==1
-        assert 'https://tiles.openfreemap.org/styles/liberty' in h
-        assert 'npSafeBaseMap4999' in h
-        assert 'function setRoute(' in h
-        assert 'function setPickingMode(' in h
-        script=re.search(r'(?s)<script>(.*?)</script>',h)
-        assert script, 'Missing map JavaScript'
-        Path('/tmp/np_map_v4999_final.js').write_text(script.group(1),encoding='utf-8')
-        a=Path('app/src/main/java/com/jixiexiaoge/drivingassist/TaiwanDashActivity.kt').read_text(encoding='utf-8')
-        assert '🗺 切換主畫面地圖' in a
-        assert 'NaviPilot Taiwan v4.9.9.9' in a
-        assert 'settings.domStorageEnabled = true' in a
-        print('v4.9.9.9 main map switching, route, GPS and fallback markers verified')
-        NP_VERIFY_4999
-        node --check /tmp/np_map_v4999_final.js
-        grep -Fq 'versionName = "4.9.9.9"' app/build.gradle.kts
+        file=$(mktemp)
+        base64 -d <<'NP_PACKED20' | gzip -dc > "$file"
+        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
+        NP_PACKED20
+        printf '%s  %s\n' '190ad8763c10da3b063e760b1b9f7fe8ccaa827ba9ebb51d8179c25291a548e2' "$file" | sha256sum -c -
+        bash -n "$file"
+        bash --noprofile --norc -e -o pipefail "$file"
+        rm -f "$file"
     - name: Fix v4.9.9.10 OpenFreeMap startup, fallback and error diagnostics
       shell: bash
       run: |
@@ -2468,196 +2412,71 @@ jobs:
       shell: bash
       run: |
         set -euo pipefail
-        cat > /tmp/np4915_lane_cues.js <<'NP_4915_JS'
-        // NaviPilot v4.9.15 - non-authoritative, turn-signal-gated visual lane cues.
-        // The three lanes below are UI slots, NOT detected road topology.
-        function npSideCue4915(side, carState, freshCar, freshModel, freshRadar, tracks, hazards) {
-          const sig = side === 'left' ? 'leftBlinker' : 'rightBlinker';
-          const bsm = side === 'left' ? 'leftBlindspot' : 'rightBlindspot';
-          if (!freshCar || !carState || hazards || carState[sig] !== true) return 'idle';
-          // BSM true is authoritative as a warning. False is not proof of a clear lane.
-          if (carState[bsm] === true) return 'alert';
-          if (freshRadar && Array.isArray(tracks)) {
-            const group = side === 'left' ? 'leadsLeft' : 'leadsRight';
-            if (tracks.some(function(t){return t.group === group && t.dist >= 0 && t.dist <= 35;})) return 'alert';
-          }
-          if (carState[bsm] !== false || !freshModel || !freshRadar) return 'unknown';
-          // Teal deliberately does NOT mean safe to change lanes. Rear traffic cannot be proven clear.
-          return 'no-alert';
-        }
-        function npCurrentLaneCues4915() {
-          const carFresh=npServiceFresh('carState',1500);
-          const c=carFresh && window.CarrotHudState ? window.CarrotHudState.carState : null;
-          const left=!!(c && c.leftBlinker === true);
-          const right=!!(c && c.rightBlinker === true);
-          const hazard=left && right;
-          const modelFresh=npServiceFresh('modelV2',1200);
-          const radarFresh=npServiceFresh('radarState',1500);
-          const radar=radarFresh && window.CarrotOverlayState ? window.CarrotOverlayState.radarState : null;
-          const tracks=radarFresh ? radarTracks(radar) : [];
-          return {
-            left:npSideCue4915('left',c,carFresh,modelFresh,radarFresh,tracks,hazard),
-            right:npSideCue4915('right',c,carFresh,modelFresh,radarFresh,tracks,hazard),
-            blinkLeft:left,blinkRight:right,hazard:hazard
-          };
-        }
-        function npCueColor4915(state) {
-          return state==='alert'?'#ff5966':state==='unknown'?'#ffc05a':state==='no-alert'?'#2bb7cc':'#4a7181';
-        }
-        function npDrawThreeSlots4915(ctx,w,h) {
-          const states=npCurrentLaneCues4915();
-          // Fixed three *reference zones*: visually dashed until actual model lines are drawn above.
-          const laneDefs=[{edgeA:5.4,edgeB:1.8,state:states.left},
-                          {edgeA:1.8,edgeB:-1.8,state:'center'},
-                          {edgeA:-1.8,edgeB:-5.4,state:states.right}];
-          for (const zone of laneDefs) {
-            const p1=project(ctx,w,h,0,zone.edgeA);
-            const p2=project(ctx,w,h,0,zone.edgeB);
-            const p3=project(ctx,w,h,100,zone.edgeB);
-            const p4=project(ctx,w,h,100,zone.edgeA);
-            const col=zone.state==='center'?'#30a9e8':npCueColor4915(zone.state);
-            ctx.save();ctx.beginPath();ctx.moveTo(p1[0],p1[1]);ctx.lineTo(p2[0],p2[1]);
-            ctx.lineTo(p3[0],p3[1]);ctx.lineTo(p4[0],p4[1]);ctx.closePath();
-            ctx.globalAlpha=zone.state==='center'?.15:zone.state==='idle'?.055:.22;
-            ctx.fillStyle=col;ctx.fill();ctx.globalAlpha=.78;
-            ctx.strokeStyle=col;ctx.lineWidth=zone.state==='center'?1.8:1.4;
-            ctx.setLineDash([7,9]);ctx.stroke();ctx.restore();
-          }
-          // Active arrows are floating SVG icons, not textual lane-safety claims.
-          if (!active3D) return;
-          let overlay=active3D.querySelector('.np4915-arrow-overlay');
-          if (!overlay) {
-            overlay=document.createElement('div');overlay.className='np4915-arrow-overlay';
-            for (const side of ['left','right']) {
-              const holder=document.createElement('div');holder.className='np4915-arrow np4915-'+side;
-              holder.setAttribute('aria-label',side==='left'?'左方向燈警示狀態':'右方向燈警示狀態');
-              const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
-              svg.setAttribute('viewBox','0 0 48 48');svg.setAttribute('aria-hidden','true');
-              const path=document.createElementNS('http://www.w3.org/2000/svg','path');
-              path.setAttribute('d',side==='left'?'M25 8 L8 24 L25 40 L25 30 L42 30 L42 18 L25 18 Z':'M23 8 L40 24 L23 40 L23 30 L6 30 L6 18 L23 18 Z');
-              path.setAttribute('fill','currentColor');svg.appendChild(path);holder.appendChild(svg);
-              const marker=document.createElement('span');marker.className='np4915-cue-dot';holder.appendChild(marker);
-              overlay.appendChild(holder);
-            }
-            active3D.appendChild(overlay);
-          }
-          for (const side of ['left','right']) {
-            const icon=overlay.querySelector('.np4915-'+side);if (!icon) continue;
-            const blinking=side==='left'?states.blinkLeft:states.blinkRight;
-            const state=states[side];
-            icon.classList.toggle('np4915-active',blinking);
-            icon.classList.toggle('np4915-hazard',states.hazard);
-            icon.style.color=states.hazard?'#ffc05a':npCueColor4915(state);
-            icon.dataset.state=state;
-            // All status changes are gated to the signaled side; idle side stays neutral.
-          }
-        }
-        // Replace only the former text-heavy signal status display with graphical arrows.
-        const np4915Style=document.createElement('style');
-        np4915Style.id='np4915-signal-graphics';
-        np4915Style.textContent=[
-          '#np-live3d .np-v4993-signals{display:none!important}',
-          '#np-live3d header strong{font-size:0!important}',
-          '#np-live3d header strong:before{content:"◈"!important;font-size:20px!important;color:#6af3c5}',
-          '#np-live3d footer{display:none!important}',
-          '#np-live3d .np4915-arrow-overlay{position:absolute;top:56px;left:8px;right:8px;display:flex;align-items:flex-start;justify-content:space-between;z-index:2147483640;pointer-events:none}',
-          '#np-live3d .np4915-arrow{width:68px;height:55px;position:relative;display:flex;align-items:center;justify-content:center;border-radius:16px;background:rgba(5,24,34,.60);border:2px solid currentColor;opacity:.25;box-sizing:border-box;transition:opacity .16s}',
-          '#np-live3d .np4915-arrow svg{width:46px;height:46px}',
-          '#np-live3d .np4915-arrow.np4915-active{opacity:1;animation:np4915Flash .85s step-start infinite}',
-          '#np-live3d .np4915-arrow.np4915-active[data-state="alert"]{box-shadow:0 0 14px #ff5966}',
-          '#np-live3d .np4915-arrow.np4915-active[data-state="unknown"]{box-shadow:0 0 10px #ffc05a}',
-          '#np-live3d .np4915-arrow.np4915-hazard{opacity:.75}',
-          '#np-live3d .np4915-cue-dot{position:absolute;top:6px;right:7px;width:9px;height:9px;border-radius:50%;background:currentColor}',
-          '@keyframes np4915Flash{0%,46%{opacity:1}47%,100%{opacity:.18}}',
-          '@media(prefers-reduced-motion:reduce){#np-live3d .np4915-arrow.np4915-active{animation:none!important;opacity:1!important}}'
-        ].join('');
-        document.head.appendChild(np4915Style);
-        NP_4915_JS
-        node --check /tmp/np4915_lane_cues.js
-        cat > /tmp/np4915_patch.py <<'NP_4915_PATCH'
-        from pathlib import Path
-        import hashlib,json,re,subprocess,tempfile
-        root=Path('app/src/main')
-        maps=[root/'assets/tw_dashboard_map.html',root/'assets/np_maplibre_preview_498.html']
-        before={str(x):hashlib.sha256(x.read_bytes()).hexdigest() for x in maps}
-        p=root/'java/com/jixiexiaoge/drivingassist/TaiwanDashActivity.kt'
-        s=p.read_text(encoding='utf-8')
-        exp=r'(?m)^([ \t]*)val npV495 = ("(?:\\.|[^"\\])*")[ \t]*$'
-        found=list(re.finditer(exp,s))
-        assert len(found)==1, '3D embedded JS anchor must be unique'
-        m=found[0]
-        js=json.loads(m.group(2))
-        extra=Path('/tmp/np4915_lane_cues.js').read_text(encoding='utf-8')
-        assert '$' not in extra, 'No Kotlin interpolation in embedded script'
-        assert js.count('function render3D() {')==1
-        assert js.count('npRenderVehicleSignals();')==1
-        assert 'npServiceFresh' in js and 'function radarTracks(radar)' in js
-        js=js.replace('function render3D() {',extra+'\nfunction render3D() {',1)
-        old='ctx.fillStyle=gradient;ctx.fillRect(0,0,w,h);'
-        assert js.count(old)==1, 'Canvas background anchor changed'
-        js=js.replace(old,old+'\n            npDrawThreeSlots4915(ctx,w,h);',1)
-        assert 'npSideCue4915' in js and 'np4915-arrow-overlay' in js
-        with tempfile.NamedTemporaryFile('w',suffix='.js',encoding='utf-8') as tmp:
-            tmp.write(js);tmp.flush();subprocess.run(['node','--check',tmp.name],check=True)
-        s=s[:m.start(2)]+json.dumps(js,ensure_ascii=False)+s[m.end(2):]
-        assert 'button("3D 即時")' in s
-        assert 'np4914-tpms-h' in s, 'Default large TPMS black-strip missing'
-        assert 'carrot.loadUrl(target)' in s
-        assert 'mapPanel.addView(map' in s
-        p.write_text(s,encoding='utf-8')
-        gradle=Path('app/build.gradle.kts')
-        g=gradle.read_text(encoding='utf-8')
-        assert g.count('versionName = "4.9.14-letterbox-tpms"')==1
-        assert 'applicationIdSuffix = ".taiwan"' in g and 'signingConfig = signingConfigs.getByName("release")' in g
-        g=g.replace('versionName = "4.9.14-letterbox-tpms"','versionName = "4.9.15-turn-signal-lane-cues"',1)
-        g,count=re.subn(r'versionCode = (\d+)',lambda m:'versionCode = '+str(int(m.group(1))+1000000),g,count=1)
-        assert count==1
-        gradle.write_text(g,encoding='utf-8')
-        manifest=Path('app/src/debug/AndroidManifest.xml')
-        text=manifest.read_text(encoding='utf-8')
-        assert text.count('NaviPilot Taiwan 4.9.14')==1
-        manifest.write_text(text.replace('NaviPilot Taiwan 4.9.14','NaviPilot Taiwan 4.9.15',1),encoding='utf-8')
-        for x in maps:assert hashlib.sha256(x.read_bytes()).hexdigest()==before[str(x)], 'Map assets changed'
-        print('PASS: 3 reference lanes, one-side turn signal cues, floating flashing graphic arrows, OSM/MapLibre untouched and TPMS reserved.')
-        NP_4915_PATCH
-        python3 -m py_compile /tmp/np4915_patch.py
-        python3 /tmp/np4915_patch.py
-        node - <<'NP_4915_TEST'
-        const fs=require('fs'),vm=require('vm');
-        const src=fs.readFileSync('/tmp/np4915_lane_cues.js','utf8');
-        const fn=src.slice(src.indexOf('function npSideCue4915('),src.indexOf('function npCurrentLaneCues4915()'));
-        const ctx={};vm.createContext(ctx);vm.runInContext(fn,ctx);
-        const check=(actual,want,label)=>{if(actual!==want)throw Error(label+': '+actual+' != '+want);};
-        const c={leftBlinker:false,rightBlinker:false,leftBlindspot:false,rightBlindspot:false};
-        check(ctx.npSideCue4915('left',c,true,true,true,[],false),'idle','no signal left');
-        c.leftBlinker=true;
-        check(ctx.npSideCue4915('left',c,true,true,true,[],false),'no-alert','fresh left with no warning');
-        check(ctx.npSideCue4915('right',c,true,true,true,[],false),'idle','right inactive');
-        c.leftBlindspot=true;
-        check(ctx.npSideCue4915('left',c,true,true,true,[],false),'alert','OEM warning');
-        c.leftBlindspot=false;
-        check(ctx.npSideCue4915('left',c,true,false,true,[],false),'unknown','stale model');
-        check(ctx.npSideCue4915('left',c,true,true,false,[],false),'unknown','stale radar');
-        check(ctx.npSideCue4915('left',c,true,true,true,[{group:'leadsLeft',dist:12}],false),'alert','adjacent forward target');
-        check(ctx.npSideCue4915('left',c,false,true,true,[],false),'idle','stale carState never says clear');
-        c.rightBlinker=true;
-        check(ctx.npSideCue4915('left',c,true,true,true,[],true),'idle','hazard no single-side assessment');
-        console.log('PASS: idle, single-sided cues, warning, stale/unknown, hazard tests');
-        NP_4915_TEST
-        python3 - <<'NP_4915_VERIFY'
-        from pathlib import Path
-        import json,re
-        a=Path('app/src/main/java/com/jixiexiaoge/drivingassist/TaiwanDashActivity.kt').read_text()
-        m=re.search(r'(?m)^\s*val npV495 = ("(?:\\.|[^"\\])*")\s*$',a)
-        assert m
-        js=json.loads(m.group(1))
-        for key in ('npDrawThreeSlots4915(ctx,w,h)','np4915-arrow-overlay','npSideCue4915','np4915Flash'):
-            assert key in js,key
-        assert 'np4914-tpms-h' in a and 'button("3D 即時")' in a
-        assert 'mapPanel.addView(map' in a and 'carrot.loadUrl(target)' in a
-        assert 'versionName = "4.9.15-turn-signal-lane-cues"' in Path('app/build.gradle.kts').read_text()
-        print('PASS: static integration, 3D/TPMS/map kept intact')
-        NP_4915_VERIFY
+        file=$(mktemp)
+        base64 -d <<'NP_PACKED20' | gzip -dc > "$file"
+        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
+        NP_PACKED20
+        printf '%s  %s\n' '54a0706f13acf7a1c02ee98aa25603fb934faba8b8485b3b6e16913f28909694' "$file" | sha256sum -c -
+        bash -n "$file"
+        bash --noprofile --norc -e -o pipefail "$file"
+        rm -f "$file"
     - name: Fix outdated About version label from actual installed APK metadata
       shell: bash
       run: |
@@ -4751,7 +4570,109 @@ jobs:
         echo 'e249866735674c80d5f242af5f67038ec0ca79c475c64ba43dc9f46ab7ed4c96  '"$file" | sha256sum -c -
         bash -n "$file"
         bash --noprofile --norc -e -o pipefail "$file"
-    - name: Compile signed v4.9.23.19 APK (keep original toolchain and retry)
+    - name: Apply v4.9.23.20 live road and lane diagnostics (read-only shadow)
+      shell: bash
+      run: |
+        set -euo pipefail
+        file=$(mktemp)
+        base64 -d <<'NP_PACKED20' | gzip -dc > "$file"
+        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
+        NP_PACKED20
+        printf '%s  %s\n' '778155acacec37c5381ce979ed02ae959d9b3ca11463c29c0a35518b3b487ffd' "$file" | sha256sum -c -
+        bash -n "$file"
+        bash --noprofile --norc -e -o pipefail "$file"
+        rm -f "$file"
+    - name: Compile signed v4.9.23.20 APK (keep original toolchain and retry)
       shell: bash
       run: |
         set -euo pipefail
@@ -4782,7 +4703,7 @@ jobs:
         set -euo pipefail
         APK=$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' -print -quit)
         test -n "$APK" || { echo 'ERROR: No compiled APK found'; exit 1; }
-        TARGET=app/build/outputs/apk/debug/NaviPilot-Taiwan-v4.9.23.19-full-test-signed.apk
+        TARGET=app/build/outputs/apk/debug/NaviPilot-Taiwan-v4.9.23.20-full-test-signed.apk
         if [ "$APK" != "$TARGET" ]; then mv "$APK" "$TARGET"; fi
         test -s "$TARGET"
         echo "Versioned signed APK: $TARGET"
@@ -4797,7 +4718,7 @@ jobs:
         import re
         gradle=Path('app/build.gradle.kts').read_text(encoding='utf-8')
         values=re.findall(r'(?m)^\s*versionName\s*=\s*"([^"\n]+)"',gradle)
-        if len(values)!=1 or values[0] != '4.9.23.19-full-test':
+        if len(values)!=1 or values[0] != '4.9.23.20-full-test':
             raise SystemExit('ERROR: unexpected Gradle versionName: '+repr(values))
         print(values[0])
         NP4917_EXPECTED_VERSION
@@ -4842,10 +4763,10 @@ jobs:
             assert d.hexdigest()==m['db_sha256'] and n==int(m['db_bytes'])
         print('Verified offline road database and license inside signed APK')
         NP4923_VERIFY_DB
-    - name: Upload signed NaviPilot v4.9.23.19 Full Test APK
+    - name: Upload signed NaviPilot v4.9.23.20 Full Test APK
       uses: actions/upload-artifact@v4
       with:
-        name: NaviPilot-Taiwan-v492319-Full-Test-signed
+        name: NaviPilot-Taiwan-v492320-Full-Test-signed
         path: app/build/outputs/apk/debug/*.apk
         if-no-files-found: error
         retention-days: 14
