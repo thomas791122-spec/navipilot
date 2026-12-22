@@ -1013,157 +1013,58 @@ jobs:
       shell: bash
       run: |
         set -euo pipefail
-        cat > /tmp/np_patch_v4997.py <<'NP_PATCH_4997'
-        from pathlib import Path
-        import re
-        activity = Path('app/src/main/java/com/jixiexiaoge/drivingassist/TaiwanDashActivity.kt')
-        s = activity.read_text(encoding='utf-8')
-        def one(old, new, label):
-            global s
-            count = s.count(old)
-            if count != 1:
-                raise RuntimeError(f'v4.9.9.7 {label}: expected one anchor, found {count}')
-            s = s.replace(old, new, 1)
-        one('''rootFrame.addView(overlayBadge, FrameLayout.LayoutParams(dp(102), dp(39), Gravity.TOP or Gravity.END).apply {
-                    topMargin = dp(12)
-                    rightMargin = dp(38)
-                })''', '''rootFrame.addView(overlayBadge, FrameLayout.LayoutParams(dp(102), dp(38), Gravity.TOP or Gravity.END).apply {
-                    topMargin = dp(58)
-                    rightMargin = dp(38)
-                })''', 'monitoring badge below header')
-        one('''rootFrame.addView(npTestBadge4996, FrameLayout.LayoutParams(dp(104), dp(39), Gravity.TOP or Gravity.START).apply {
-                    topMargin = dp(12)
-                    leftMargin = dp(12)
-                })''', '''rootFrame.addView(npTestBadge4996, FrameLayout.LayoutParams(dp(104), dp(38), Gravity.TOP or Gravity.END).apply {
-                    topMargin = dp(101)
-                    rightMargin = dp(38)
-                })''', 'test button position')
-        one('''        cameraPanel.addView(npCameraOptionDeck,
-                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                npSyncCameraOptions()''', '''        cameraPanel.addView(npCameraOptionDeck,
-                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                npCompactCameraHeader4997()
-                npSyncCameraOptions()''', 'install responsive camera title')
-        methods = r'''    // v4.9.9.7 - preserve the "影像／胎壓" heading in narrow/portrait layouts.
-            private fun npCompactCameraHeader4997() {
-                val header = cameraPanel.getChildAt(0) as? LinearLayout ?: return
-                if (!::npCameraOptionDeck.isInitialized || header.childCount < 4) return
-                val title = header.getChildAt(0) as? TextView ?: return
-                val connect = header.getChildAt(1) as? Button ?: return
-                val ip = header.getChildAt(2) as? Button ?: return
-                // Existing heading retains its layout weight. Only the compact Options
-                // button remains on its right, so the text is no longer crowded out.
-                header.removeView(connect)
-                header.removeView(ip)
-                title.text = "影像／胎壓"
-                title.textSize = 15f
-                title.maxLines = 1
-                title.ellipsize = android.text.TextUtils.TruncateAt.END
-                title.setPadding(dp(3), 0, dp(2), 0)
-                header.minimumHeight = dp(44)
-                val connectionRow = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                }
-                connectionRow.addView(connect,
-                    LinearLayout.LayoutParams(0, dp(36), 2f).apply { rightMargin = dp(5) })
-                connectionRow.addView(ip,
-                    LinearLayout.LayoutParams(0, dp(36), 1f))
-                npCameraOptionDeck.addView(connectionRow, 0,
-                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(39)))
-            }
-            // Read the installed package metadata rather than trusting a static label.
-            private fun npOpenAbout4997() {
-                val packageInfo = runCatching { packageManager.getPackageInfo(packageName, 0) }.getOrNull()
-                val currentVersion = packageInfo?.versionName ?: "版本未取得"
-                val currentCode = packageInfo?.versionCode?.toString() ?: "—"
-                val body = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(dp(18), dp(12), dp(18), dp(10))
-                }
-                val details = "版本：$currentVersion\n版本代碼：$currentCode\n套件識別：$packageName\n\n" +
-                    "資料欄位來源：\n" +
-                    "• 2.5D 車道：C4 modelV2（近似投影）\n" +
-                    "• 前方車輛：C4 radarState／modelV2\n" +
-                    "• 方向燈、原車盲點、胎壓：C4 carState\n" +
-                    "• 20／60 彎速試算：C4 車速及唯讀 Params\n\n" +
-                    "NaviPilot Taiwan 是獨立整合介面。C4 資料僅供監看；20／60 為模擬與記錄，" +
-                    "本版本不會直接改寫 C4 車輛控制參數。"
-                body.addView(text(details, 13f),
-                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                        bottomMargin = dp(12)
-                    })
-                body.addView(text("相關專案與資料來源（點選開啟）", 14f).apply {
-                    setTypeface(null, android.graphics.Typeface.BOLD)
-                })
-                val sources = listOf(
-                    "NaviPilot Taiwan 專案" to "https://github.com/thomas791122-spec/navipilot",
-                    "CarrotPilot carrot-wip" to "https://github.com/ajouatom/openpilot/tree/carrot-wip",
-                    "OpenStreetMap 及貢獻者" to "https://www.openstreetmap.org/copyright",
-                    "OpenFreeMap 地圖服務" to "https://openfreemap.org/",
-                    "Mapbox 地圖與導航 API" to "https://www.mapbox.com/",
-                    "Google Maps（分享目的地）" to "https://www.google.com/maps"
-                )
-                for ((name, url) in sources) {
-                    val link = button("開啟 · $name") {
-                        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                            .onFailure { Toast.makeText(this, "無法開啟連結", Toast.LENGTH_SHORT).show() }
-                    }
-                    body.addView(link,
-                        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply {
-                            topMargin = dp(5)
-                        })
-                }
-                body.addView(text("來源連結用於辨識技術與資料提供者，不代表官方合作或背書；" +
-                    "地圖與 API 的使用條款依各提供者規定。", 11f, textSoft),
-                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                        topMargin = dp(10)
-                    })
-                val scroll = android.widget.ScrollView(this).apply {
-                    isFillViewport = false
-                    addView(body)
-                }
-                AlertDialog.Builder(this).setTitle("關於 NaviPilot · 版本與來源")
-                    .setView(scroll)
-                    .setPositiveButton("關閉", null)
-                    .show()
-            }
-        '''
-        one('    private fun npOpenIndependentTest4996() {', methods + '    private fun npOpenIndependentTest4996() {', 'about and layout methods')
-        one('''"📋 自動行程診斷／匯出 Log"''', '''"📋 自動行程診斷／匯出 Log",
-                               "ℹ 版本與參考來源"''', 'new About menu label')
-        one('''9 -> npOpenAutoDiagnostics4995()''', '''9 -> npOpenAutoDiagnostics4995()
-                                   10 -> npOpenAbout4997()''', 'new About menu callback')
-        start = s.index('private fun showQuickControls() {')
-        end = s.index('private fun toggleMonitoringNow()', start)
-        quick = s[start:end]
-        choices = re.findall(r'(?m)^\s*(\d+)\s*->\s*([A-Za-z_]\w*)\(', quick)
-        assert [int(n) for n, _ in choices] == list(range(11)), f'Action IDs are not unique/sequential: {choices}'
-        assert dict((int(n), fn) for n, fn in choices)[8] == 'npConfirmExit'
-        assert dict((int(n), fn) for n, fn in choices)[9] == 'npOpenAutoDiagnostics4995'
-        assert dict((int(n), fn) for n, fn in choices)[10] == 'npOpenAbout4997'
-        assert s.count('private fun npOpenAbout4997()') == 1
-        assert s.count('npCompactCameraHeader4997()') == 2  # call + declaration
-        activity.write_text(s, encoding='utf-8')
-        gradle = Path('app/build.gradle.kts')
-        g = gradle.read_text(encoding='utf-8')
-        old = 'versionName = "4.9.9.6-independent-auto-test"'
-        assert g.count(old) == 1
-        assert 'applicationIdSuffix = ".taiwan"' in g
-        assert 'signingConfig = signingConfigs.getByName("release")' in g
-        g = g.replace(old, 'versionName = "4.9.9.7-layout-about"', 1)
-        g, count = re.subn(r'versionCode = (\d+)', lambda m: 'versionCode = ' + str(int(m.group(1)) + 1000000), g, count=1)
-        assert count == 1
-        gradle.write_text(g, encoding='utf-8')
-        manifest = Path('app/src/debug/AndroidManifest.xml')
-        m = manifest.read_text(encoding='utf-8')
-        assert m.count('NaviPilot Taiwan 4.9.9.6') == 1
-        manifest.write_text(m.replace('NaviPilot Taiwan 4.9.9.6', 'NaviPilot Taiwan 4.9.9.7', 1), encoding='utf-8')
-        print('v4.9.9.7: title unblocked, buttons reparented into Options, source links and runtime version added; all eleven actions unique.')
-        NP_PATCH_4997
-        python3 -m py_compile /tmp/np_patch_v4997.py
-        python3 /tmp/np_patch_v4997.py
-        grep -q 'versionName = "4.9.9.7-layout-about"' app/build.gradle.kts
+        file=$(mktemp)
+        base64 -d <<'NP_PACKED_REPLAY' | gzip -dc > "$file"
+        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
+        NP_PACKED_REPLAY
+        printf "%s  %s\n" "1f8c00111fbdb9a52add4e9e8103f7cfbcf2321276e723c64a837eee88a93d2e" "$file" | sha256sum -c -
+        bash -n "$file"
+        bash --noprofile --norc -e -o pipefail "$file"
+        rm -f "$file"
     - name: Apply v4.9.9.8 persistent menus and optional auto-update
       shell: bash
       run: |
@@ -1411,152 +1312,55 @@ jobs:
       shell: bash
       run: |
         set -euo pipefail
-        cat > /tmp/np_patch_4910b.py <<'NP_PATCH_4910B'
-        from pathlib import Path
-        import re
-        mapfile=Path('app/src/main/assets/tw_dashboard_map.html')
-        h=mapfile.read_text(encoding='utf-8')
-        pieces=list(re.finditer(r'(?s)(<script>)(.*?)(</script>)',h))
-        if len(pieces)!=1: raise RuntimeError('Expected one main map script')
-        m=pieces[0]
-        s=m.group(2)
-        def one(old,new,label):
-            global s
-            n=s.count(old)
-            if n!=1: raise RuntimeError(f'v4.9.10-beta.1 {label}: expected one match, got {n}')
-            s=s.replace(old,new,1)
-        one("let npJsCdn49910 = '';", """        let npJsCdn49910 = '';
-                // Independent map request probe: never includes location or credentials.
-                let npBetaState4910 = {style:'未檢查',styleData:0,sourceData:0,frames:0,idle:0,
-                  readyBy:'尚未完成',lastStage:'啟動前',mapLoaded:'未知',styleLoaded:'未知',tilesLoaded:'未知'};
-                function npBetaSummary4910() {
-                  const q=npBetaState4910;
-                  return '階段=' + q.lastStage + '；樣式HTTP=' + q.style +
-                    '；styledata=' + q.styleData + '；sourcedata=' + q.sourceData +
-                    '；render=' + q.frames + '；idle=' + q.idle +
-                    '；loaded=' + q.mapLoaded + '；styleLoaded=' + q.styleLoaded +
-                    '；tilesLoaded=' + q.tilesLoaded + '；完成方式=' + q.readyBy;
-                }
-                function npBetaCapture4910() {
-                  const map=npMaplibre4999;
-                  if (!map) return;
-                  try { npBetaState4910.mapLoaded=String(map.loaded()); } catch(e) {}
-                  try { npBetaState4910.styleLoaded=String(map.isStyleLoaded()); } catch(e) {}
-                  try { npBetaState4910.tilesLoaded=String(map.areTilesLoaded()); } catch(e) {}
-                }
-                function npBetaStyleProbe4910() {
-                  const ctrl=new AbortController();
-                  const timeout=setTimeout(()=>ctrl.abort(),9000);
-                  npBetaState4910.style='請求中';
-                  fetch('https://tiles.openfreemap.org/styles/liberty', {cache:'no-store',signal:ctrl.signal})
-                   .then(async response=>{
-                     if (!response.ok) {npBetaState4910.style='HTTP '+response.status;return;}
-                     const value=await response.json();
-                     npBetaState4910.style=value && value.version===8 && Array.isArray(value.layers)
-                         ? ('HTTP '+response.status+'／圖層'+value.layers.length)
-                         : ('HTTP '+response.status+'／樣式格式異常');
-                   })
-                   .catch(e=>{npBetaState4910.style=e && e.name==='AbortError'?'9秒逾時':'請求失敗／可能CORS或網路';})
-                   .finally(()=>clearTimeout(timeout));
-                }
-                function npBetaReady4910(how) {
-                  if (npRequestedMap4999!=='openfreemap' || !npMaplibre4999) return;
-                  npBetaState4910.readyBy=how;
-                  npBetaState4910.lastStage='已顯示';
-                  npBetaCapture4910();
-                  clearTimeout(npLoadTimeout4999);
-                  npLoadTimeout4999=null;
-                  npMaplibreLoading4999=false;
-                  npBaseMap4999='openfreemap';
-                  npMapContainer4999.style.display='block';
-                  tiles.style.display='none';
-                  npSaveMap4999('openfreemap');
-                  npText4999();
-                  npMapStatus4999.style.display='none';
-                  render();
-                  npSyncVector4999();
-                }
-                function npBetaMaybeReady4910() {
-                  if (!npMaplibreLoading4999 || !npMaplibre4999) return;
-                  npBetaCapture4910();
-                  // Recover only if the library itself confirms full map load.
-                  if (npBetaState4910.frames >= 2 && npBetaState4910.mapLoaded === 'true')
-                    npBetaReady4910('loaded()檢查');
-                }""",'diagnostic state and guarded load completion')
-        one("    '；最近錯誤=' + (npLastError49910 || '無');", """            '；最近錯誤=' + (npLastError49910 || '無') + '；' + npBetaSummary4910();""",'diagnostic view detail')
-        one('''      npMaplibre4999.jumpTo({center: [viewLon, viewLat], zoom: z - 1, bearing: 0, pitch: 0});''', '''              // Repeated jumpTo() can continually invalidate a first-map render.
-                      const current=npMaplibre4999.getCenter();
-                      if (Math.abs(current.lng-viewLon)>0.000005 ||
-                          Math.abs(current.lat-viewLat)>0.000005 ||
-                          Math.abs(npMaplibre4999.getZoom()-(z-1))>0.001) {
-                        npMaplibre4999.jumpTo({center: [viewLon, viewLat], zoom: z - 1, bearing: 0, pitch: 0});
-                      }''','avoid redundant viewport jumps')
-        one('''  npLastError49910 = '';
-          npMapContainer4999.style.display = 'block';''', '''          npLastError49910 = '';
-                  npBetaState4910={style:'未檢查',styleData:0,sourceData:0,frames:0,idle:0,
-                    readyBy:'尚未完成',lastStage:'等待元件',mapLoaded:'未知',styleLoaded:'未知',tilesLoaded:'未知'};
-                  npBetaStyleProbe4910();
-                  npMapContainer4999.style.display = 'block';''','reset stats per map load')
-        one("''" if False else "    npSafeBaseMap4999('載入超時（30 秒）' + (npLastError49910 ? '：' + npLastError49910 : '；請檢查網路與 WebGL'));", """            npBetaCapture4910();
-                    npSafeBaseMap4999('載入超時（30 秒）' + (npLastError49910 ? '：' + npLastError49910 : '') + '；' + npBetaSummary4910());""",'timeout includes stage snapshot')
-        pattern=r"(?s)      npMaplibre4999.on\('load', \(\) => \{\n.*?\n      \}\);\n      npMaplibre4999.on\('error', \(event\) => \{"
-        match=list(re.finditer(pattern,s))
-        if len(match)!=1:raise RuntimeError(f'v4.9.10-beta.1 load handler: {len(match)}')
-        new=r'''              npBetaState4910.lastStage='MapLibre map已建立';
-                      npMaplibre4999.on('styledata',()=>{npBetaState4910.styleData++;npBetaState4910.lastStage='樣式解析';npBetaMaybeReady4910();});
-                      npMaplibre4999.on('sourcedata',()=>{npBetaState4910.sourceData++;npBetaState4910.lastStage='圖資處理';npBetaMaybeReady4910();});
-                      npMaplibre4999.on('render',()=>{npBetaState4910.frames++;npBetaState4910.lastStage='繪製畫面';npBetaMaybeReady4910();});
-                      npMaplibre4999.on('idle',()=>{npBetaState4910.idle++;npBetaMaybeReady4910();});
-                      npMaplibre4999.on('load',()=>npBetaReady4910('load事件'));
-                      npMaplibre4999.on('error', (event) => {'''
-        s=s[:match[0].start()]+new+s[match[0].end():]
-        one('''      npSyncVector4999();
-            } catch (e) { npSafeBaseMap4999('MapLibre 初始化失敗：' + npError49910(e)); }''', '''              npSyncVector4999();
-                      const betaCheck=setInterval(()=>{
-                        if (!npMaplibreLoading4999 || !npMaplibre4999) {clearInterval(betaCheck);return;}
-                        npBetaMaybeReady4910();
-                      },1000);
-                    } catch (e) { npSafeBaseMap4999('MapLibre 初始化失敗：' + npError49910(e)); }''','poll safely for missed load event')
-        h=h[:m.start(2)]+s+h[m.end(2):]
-        mapfile.write_text(h,encoding='utf-8')
-        activity=Path('app/src/main/java/com/jixiexiaoge/drivingassist/TaiwanDashActivity.kt')
-        a=activity.read_text(encoding='utf-8')
-        for old,new in [('NaviPilot Taiwan v4.9.9.10','NaviPilot Taiwan v4.9.10-beta.1'),
-          ('版本 v4.9.9.10／資料來源','版本 v4.9.10-beta.1／資料來源')]:
-            if a.count(old)!=1:raise RuntimeError(f'Missing version label {old}: {a.count(old)}')
-            a=a.replace(old,new,1)
-        activity.write_text(a,encoding='utf-8')
-        build=Path('app/build.gradle.kts')
-        b=build.read_text(encoding='utf-8')
-        if b.count('versionName = "4.9.9.10"')!=1:raise RuntimeError('Missing Gradle beta version anchor')
-        b=b.replace('versionName = "4.9.9.10"','versionName = "4.9.10-beta.1"',1)
-        b,n=re.subn(r'versionCode = (\d+)',lambda m:'versionCode = '+str(int(m.group(1))+1_000_000),b,count=1)
-        if n!=1:raise RuntimeError('Missing versionCode')
-        assert 'applicationIdSuffix = ".taiwan"' in b
-        assert 'signingConfig = signingConfigs.getByName("release")' in b
-        build.write_text(b,encoding='utf-8')
-        manifest=Path('app/src/debug/AndroidManifest.xml')
-        m=manifest.read_text(encoding='utf-8')
-        if 'NaviPilot Taiwan 4.9.9.10' in m:
-            m=m.replace('NaviPilot Taiwan 4.9.9.10','NaviPilot Taiwan 4.9.10 beta.1')
-            manifest.write_text(m,encoding='utf-8')
-        print('MapLibre beta diagnostic and optional loaded() recovery applied, read-only; package and signing retained')
-        NP_PATCH_4910B
-        python3 -m py_compile /tmp/np_patch_4910b.py
-        python3 /tmp/np_patch_4910b.py
-        python3 - <<'NP_4910B_CHECK'
-        from pathlib import Path
-        import re
-        h=Path('app/src/main/assets/tw_dashboard_map.html').read_text(encoding='utf-8')
-        js=re.search(r'(?s)<script>(.*?)</script>',h)
-        assert js
-        Path('/tmp/np_map_4910b_final.js').write_text(js.group(1),encoding='utf-8')
-        assert 'npBetaStyleProbe4910' in h and 'npBetaReady4910' in h
-        g=Path('app/build.gradle.kts').read_text(encoding='utf-8')
-        assert 'versionName = "4.9.10-beta.1"' in g
-        print('MapLibre diagnostics and Kotlin metadata references patched successfully')
-        NP_4910B_CHECK
-        node --check /tmp/np_map_4910b_final.js
+        file=$(mktemp)
+        base64 -d <<'NP_PACKED_REPLAY' | gzip -dc > "$file"
+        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
+        NP_PACKED_REPLAY
+        printf "%s  %s\n" "eb11093b6fef27ac75ed7d2a78941b5353caa76e16fdb32c70d1c3c300905bc3" "$file" | sha256sum -c -
+        bash -n "$file"
+        bash --noprofile --norc -e -o pipefail "$file"
+        rm -f "$file"
     - name: Add v4.9.10-beta.2 locally bundled MapLibre and separate startup timers
       shell: bash
       run: |
@@ -1980,346 +1784,131 @@ jobs:
       shell: bash
       run: |
         set -euo pipefail
-        cat > /tmp/np_real_camera_tpms_4912.js <<'NP_REAL_JS_4912'
-        (function () {
-          'use strict';
-          if (window.__npReal4912Loaded) return;
-          window.__npReal4912Loaded = true;
-          let wanted = false;
-          let timer = null;
-          const sid = 'np-real-tpms-4912-css';
-          const srcKey = 'np-real-tpms-4912';
-          const sheet = document.createElement('style');
-          sheet.id = sid;
-          sheet.textContent = [
-            '#np-real-tpms-4912{position:fixed!important;left:50%!important;bottom:8px!important;transform:translateX(-50%)!important;z-index:2147483600!important;background:rgba(3,27,33,.87)!important;color:#ecfff8!important;border:1px solid rgba(105,224,192,.7)!important;border-radius:10px!important;box-sizing:border-box!important;padding:5px 7px!important;max-width:calc(100vw - 18px)!important;font:600 12px system-ui,sans-serif!important;pointer-events:none!important;white-space:nowrap!important;text-align:center!important;box-shadow:0 1px 8px #0008!important}',
-            '#np-real-tpms-4912.np-expanded{font:700 17px system-ui,sans-serif!important;white-space:normal!important;width:min(94vw,540px)!important;padding:14px!important;line-height:1.75!important;bottom:12px!important}',
-            '#np-real-tpms-4912 .np-missing{color:#e0be88!important}',
-            'html:not(.np-carrot-stage-only) #np-real-tpms-4912{display:none!important}',
-            'html.np-carrot-stage-only #carrotStage{background:#000!important}',
-            'html.np-carrot-stage-only #carrotStage .chud .chud-zone--br{display:flex!important;visibility:visible!important}',
-            'html.np-carrot-stage-only #carrotStage .chud .chud-tpms{display:block!important;visibility:visible!important}'
-          ].join('');
-          document.head.appendChild(sheet);
-          function finiteWheel(v) {
-            const n=Number(v);
-            return Number.isFinite(n) && n>=5 && n<=100 ? String(Math.round(n)) : '—';
-          }
-          function hasRecentState() {
-            const updated=Number(window.CarrotStateUpdatedAt && window.CarrotStateUpdatedAt.carState);
-            return Number.isFinite(updated) && updated>0 && Date.now()-updated>=0 && Date.now()-updated<5000;
-          }
-          function tpmsNode() {
-            let n=document.getElementById(srcKey);
-            if (!n) {n=document.createElement('div');n.id=srcKey;document.body.appendChild(n);}
-            return n;
-          }
-          function updateTpms() {
-            if (!wanted) {const n=document.getElementById(srcKey);if(n)n.remove();return;}
-            const stage=document.getElementById('carrotStage');
-            if (!stage) return;
-            const n=tpmsNode();
-            const car=hasRecentState() && window.CarrotHudState ? window.CarrotHudState.carState : null;
-            const p=car && car.tpms && typeof car.tpms==='object' ? car.tpms : null;
-            const wheels=[['fl','左前'],['fr','右前'],['rl','左後'],['rr','右後']];
-            const values=wheels.map(function(pair){return finiteWheel(p && p[pair[0]]);});
-            const any=values.some(function(v){return v!=='—';});
-            if (any) {
-              n.textContent='C4 TPMS PSI · '+wheels.map(function(w,i){return w[1]+' '+values[i];}).join('　');
-              n.title='即時資料來自 C4 carState；無數值顯示 —';
-            } else {
-              // The original HUD may shed/omit tire pressure when the viewport is narrow.
-              // A missing source must NOT be replaced with guessed values.
-              const original=stage.querySelector('.chud-tpms');
-              const raw=original && original.textContent ? original.textContent.replace(/\s+/g,' ').trim().slice(0,100) : '';
-              const informative=raw && /\d{2}(?:\.\d)?/.test(raw) && /(tpms|胎壓|前|後|fl|fr|rl|rr)/i.test(raw);
-              n.textContent=informative ? 'C4 原生胎壓 · '+raw : 'C4 TPMS · 尚未收到四輪數值';
-              n.title='未收到 C4 最新的四輪壓力資料，未提供模擬值';
-            }
-          }
-          window.__npRealCamera4912 = function (enabled) {
-            wanted=!!enabled;
-            if (!wanted) {
-              const n=document.getElementById(srcKey);if(n)n.remove();
-              if(timer){clearInterval(timer);timer=null;}
-              return 'full-web';
-            }
-            // The C4 Web has to create both #pageCarrot and #carrotStage before
-            // the existing verified stage-isolation CSS is allowed to apply.
-            if (document.getElementById('pageCarrot') && document.getElementById('carrotStage')) {
-              try { window.CarrotVisionRaw?.connectHud?.(); } catch (_ignored) {}
-              if (typeof window.__npSetCarrotVisionOnly==='function') window.__npSetCarrotVisionOnly(true);
-              updateTpms();
-            }
-            if(!timer) {
-              timer=setInterval(function(){
-                if (!wanted) {clearInterval(timer);timer=null;return;}
-                const stage=document.getElementById('carrotStage');
-                if (stage && document.getElementById('pageCarrot')) {
-                  if (!document.documentElement.classList.contains('np-carrot-stage-only') && typeof window.__npSetCarrotVisionOnly==='function') window.__npSetCarrotVisionOnly(true);
-                  updateTpms();
-                }
-              },1200);
-            }
-            return 'live-camera-with-real-tpms-source';
-          };
-          window.__npToggleTpms4912 = function () {
-            if (!wanted) return 'enable-real-video-first';
-            const n=tpmsNode();
-            n.classList.toggle('np-expanded');
-            updateTpms();
-            return n.classList.contains('np-expanded') ? 'expanded' : 'compact';
-          };
-          // The 2.5D model viewer cannot reconstruct a truthful moving road scene
-          // without fresh C4 modelV2; its old trigger now shows the actual video.
-          window.__npShowLive3D = function () {
-            return window.__npRealCamera4912(true);
-          };
-        })();
-        NP_REAL_JS_4912
-        node --check /tmp/np_real_camera_tpms_4912.js
-        cat > /tmp/np_real_camera_tpms_4912.py <<'NP_PATCH_4912'
-        from pathlib import Path
-        import hashlib,json,re
-        base=Path('app/src/main')
-        maps=[base/'assets/tw_dashboard_map.html',base/'assets/np_maplibre_preview_498.html']
-        previous={str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in maps}
-        activity=base/'java/com/jixiexiaoge/drivingassist/TaiwanDashActivity.kt'
-        s=activity.read_text(encoding='utf-8')
-        def once(old,new,label):
-            global s
-            count=s.count(old)
-            if count!=1:raise RuntimeError(f'{label}: exact anchor not unique: {count}')
-            s=s.replace(old,new,1)
-        marker=r'(?m)^([ \t]*)renderLayout\(\)[ \t]*(?=\n\1// Startup C4 ownership is handled only by the canonical connectCarrot\(\) path\.)'
-        found=list(re.finditer(marker,s))
-        if len(found)!=1:raise RuntimeError(f'startup Carrot view insertion: {len(found)}')
-        m=found[0]
-        indent=m.group(1)
-        insert='''if (!layoutPrefs().getBoolean("np_real_camera_4912_once", false)) {
-            layoutPrefs().edit().putBoolean("carrot_vision_only", true)
-                .putBoolean("np_real_camera_4912_once", true).apply()
-        }
-        renderLayout()'''
-        s=s[:m.start()]+indent+('\n'+indent).join(insert.split('\n'))+s[m.end():]
-        once('window.__npAutoOpenTpms&&window.__npAutoOpenTpms();','', 'legacy automatic TPMS dialog')
-        once('window.__npTpmsToggle && window.__npTpmsToggle();',
-             'window.__npToggleTpms4912 && window.__npToggleTpms4912();', 'native TPMS enlargement button')
-        js=Path('/tmp/np_real_camera_tpms_4912.js').read_text(encoding='utf-8')
-        assert '$' not in js, 'Kotlin string interpolation in JS payload'
-        literal=json.dumps(js,ensure_ascii=False)
-        inject='''val npRealJs4912 = '''+literal+'''
-                  carrot.evaluateJavascript(npRealJs4912 + ";window.__npRealCamera4912(" + carrotVisionOnlyEnabled().toString() + ");", null)'''
-        pattern=r'(?m)^([ \t]*)(carrot\.evaluateJavascript\(script \+.*\bnpV495\b.*\, null\))[ \t]*$'
-        matches=list(re.finditer(pattern,s))
-        if len(matches)!=1:raise RuntimeError(f'Carrot projection JS injection target: {len(matches)}')
-        m=matches[0]
-        s=s[:m.end()]+'\n'+m.group(1)+inject.replace('\n','\n'+m.group(1))+s[m.end():]
-        once('button("3D 即時")','button("實際影像")','replace model-test label')
-        pattern=r'(?m)^([ \t]*)private fun npShow3dPreview\(\) \{[\s\S]*?(?=^[ \t]*private fun npConfirmExit\(\) \{)'
-        found=list(re.finditer(pattern,s))
-        if len(found)!=1:raise RuntimeError(f'old 3D viewer method: {len(found)}')
-        repl='''private fun npShow3dPreview() {
-            if (!cameraLive || !::carrot.isInitialized || !isSameCarrot(carrot.url.orEmpty())) {
-                Toast.makeText(this, "尚未連接 C4 影像", Toast.LENGTH_SHORT).show()
-                return
-            }
-            layoutPrefs().edit().putBoolean("carrot_vision_only", true).apply()
-            chooseDisplayMode(2)
-            applyCarrotVisionMode()
-            Toast.makeText(this, "顯示 C4 實際道路影像與原生 HUD（不是模擬 3D）", Toast.LENGTH_SHORT).show()
-        }
-        '''
-        m=found[0]
-        s=s[:m.start()]+m.group(1)+repl.replace('\n','\n'+m.group(1))+s[m.end():]
-        assert 'npRealJs4912' in s
-        assert 'np-real-tpms-4912' in s
-        assert 'window.__npAutoOpenTpms&&window.__npAutoOpenTpms();' not in s
-        assert 'carrot.loadUrl(target)' in s
-        assert 'np_carrot_map_preserve_4911_once' in s
-        activity.write_text(s,encoding='utf-8')
-        gfile=Path('app/build.gradle.kts')
-        g=gfile.read_text(encoding='utf-8')
-        assert g.count('versionName = "4.9.11-carrot-map-preserved"')==1
-        assert 'applicationIdSuffix = ".taiwan"' in g
-        assert 'signingConfig = signingConfigs.getByName("release")' in g
-        g=g.replace('versionName = "4.9.11-carrot-map-preserved"','versionName = "4.9.12-real-camera-tpms"',1)
-        g,n=re.subn(r'versionCode = (\d+)',lambda m:'versionCode = '+str(int(m.group(1))+1000000),g,count=1)
-        assert n==1
-        gfile.write_text(g,encoding='utf-8')
-        manifest=Path('app/src/debug/AndroidManifest.xml')
-        old=manifest.read_text(encoding='utf-8')
-        assert old.count('NaviPilot Taiwan 4.9.11 Carrot')==1
-        manifest.write_text(old.replace('NaviPilot Taiwan 4.9.11 Carrot','NaviPilot Taiwan 4.9.12',1),encoding='utf-8')
-        for p in maps:
-            assert hashlib.sha256(p.read_bytes()).hexdigest()==previous[str(p)],f'Map changed: {p}'
-        print('PASS: same map files, C4 WebRTC video isolated, TPMS live-only, 3D trigger becomes real image, version updated.')
-        NP_PATCH_4912
-        python3 -m py_compile /tmp/np_real_camera_tpms_4912.py
-        python3 /tmp/np_real_camera_tpms_4912.py
-        python3 - <<'NP_VERIFY_4912'
-        from pathlib import Path
-        a=Path('app/src/main/java/com/jixiexiaoge/drivingassist/TaiwanDashActivity.kt').read_text()
-        g=Path('app/build.gradle.kts').read_text()
-        assert 'npRealJs4912' in a and 'window.__npRealCamera4912' in a
-        assert 'np_real_camera_4912_once' in a
-        assert 'cameraPanel.addView(carrot' in a and 'mapPanel.addView(map' in a
-        assert 'versionName = "4.9.12-real-camera-tpms"' in g
-        print('PASS: Carrot original stage and both map panels present, correct version.')
-        NP_VERIFY_4912
+        file=$(mktemp)
+        base64 -d <<'NP_PACKED_REPLAY' | gzip -dc > "$file"
+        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
+        NP_PACKED_REPLAY
+        printf "%s  %s\n" "e5b8f22abd3dc8c8d1260a9b73c897632c208152576119c78f755648336bf6e5" "$file" | sha256sum -c -
+        bash -n "$file"
+        bash --noprofile --norc -e -o pipefail "$file"
+        rm -f "$file"
     - name: Restore live C4 3D viewer and graphical four-wheel TPMS (maps unchanged)
       shell: bash
       run: |
         set -euo pipefail
-        cat > /tmp/np_4913_graphic_tpms.js <<'NP_GRAPHIC_TPMS_JS_4913'
-        // Graphical C4 four-wheel TPMS. Uses fresh carState data; no estimated values.
-        function updateTpms() {
-          if (!wanted) {
-            const inactive=document.getElementById(srcKey);
-            if (inactive) inactive.remove();
-            return;
-          }
-          const stage=document.getElementById('carrotStage');
-          if (!stage) return;
-          if (!document.getElementById('np4913-graphic-css')) {
-            const style=document.createElement('style');
-            style.id='np4913-graphic-css';
-            style.textContent=[
-              'html.np-carrot-stage-only #np-real-tpms-4912.np4913-graphic{width:min(78vw,740px)!important;max-width:calc(100vw - 12px)!important;bottom:8px!important;padding:8px 12px!important;white-space:normal!important;border:1px solid #36b8a1!important;border-radius:15px!important;box-shadow:0 7px 16px #000b!important;line-height:1.2!important;}',
-              '#np-real-tpms-4912 .np4913-title{display:flex;justify-content:space-between;align-items:center;gap:9px;font-size:14px;font-weight:700;color:#d8fff3;text-align:left;margin-bottom:4px;}',
-              '#np-real-tpms-4912 .np4913-status{font-size:12px;color:#8bddc8;font-weight:600;text-align:right}',
-              '#np-real-tpms-4912 .np4913-grid{display:grid;grid-template-columns:minmax(0,1fr) 50px minmax(0,1fr);grid-template-rows:42px 42px;align-items:center;justify-items:center;gap:3px 12px;width:100%}',
-              '#np-real-tpms-4912 .np4913-wheel{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:35px;border:1px solid #4c9791;border-radius:9px;background:#103c3c;color:#f1fff9;font-size:16px;font-weight:800;box-sizing:border-box;}',
-              '#np-real-tpms-4912 .np4913-wheel:before{content:"";display:inline-block;width:12px;height:19px;flex:none;border:2px solid #74dccc;border-radius:4px;background:repeating-linear-gradient(0deg,#24494a 0 3px,#102d32 3px 6px)}',
-              '#np-real-tpms-4912 .np4913-wheel.np4913-missing{color:#edcba0;border-color:#8c7657;}',
-              '#np-real-tpms-4912 .np4913-wheel[data-wheel="fl"]{grid-area:1/1}',
-              '#np-real-tpms-4912 .np4913-wheel[data-wheel="fr"]{grid-area:1/3}',
-              '#np-real-tpms-4912 .np4913-wheel[data-wheel="rl"]{grid-area:2/1}',
-              '#np-real-tpms-4912 .np4913-wheel[data-wheel="rr"]{grid-area:2/3}',
-              '#np-real-tpms-4912 .np4913-car{grid-area:1/2/3/3;width:38px;height:79px;box-sizing:border-box;position:relative;border:3px solid #86c8c1;border-radius:13px 13px 12px 12px;background:linear-gradient(180deg,#376166 0%,#164347 33%,#17333a 70%,#396069 100%);box-shadow:0 1px 10px #0009;}',
-              '#np-real-tpms-4912 .np4913-car:before{content:"";position:absolute;left:5px;right:5px;top:11px;height:19px;border:2px solid #84c8c8;border-radius:5px 5px 3px 3px;background:#0a2a34}',
-              '#np-real-tpms-4912 .np4913-car:after{content:"";position:absolute;left:6px;right:6px;bottom:13px;height:13px;border:2px solid #84c8c8;border-radius:3px;background:#0b303a}',
-              '#np-real-tpms-4912 .np4913-front{position:absolute;top:-11px;left:8px;font-size:11px;color:#8cf2d1}',
-              'html.np-carrot-stage-only #np-real-tpms-4912.np4913-graphic.np-expanded{width:min(94vw,900px)!important;}',
-              '#np-real-tpms-4912.np-expanded .np4913-grid{grid-template-rows:57px 57px;grid-template-columns:minmax(0,1fr) 62px minmax(0,1fr)}',
-              '#np-real-tpms-4912.np-expanded .np4913-wheel{font-size:21px;min-height:47px}',
-              '#np-real-tpms-4912.np-expanded .np4913-car{transform:scale(1.2)}'
-            ].join('');
-            document.head.appendChild(style);
-          }
-          const n=tpmsNode();
-          n.classList.add('np4913-graphic');
-          if (!n.querySelector('.np4913-grid')) {
-            n.innerHTML='<div class="np4913-title"><span>🚙 四輪胎壓 · PSI</span><span class="np4913-status">C4 更新中</span></div>'+
-              '<div class="np4913-grid">'+
-              '<span class="np4913-wheel" data-wheel="fl">左前 —</span>'+
-              '<span class="np4913-wheel" data-wheel="fr">右前 —</span>'+
-              '<span class="np4913-wheel" data-wheel="rl">左後 —</span>'+
-              '<span class="np4913-wheel" data-wheel="rr">右後 —</span>'+
-              '<div class="np4913-car" aria-label="車輛俯視示意圖"><span class="np4913-front">▲</span></div></div>';
-          }
-          const hud=window.CarrotHudState || {};
-          const car=hasRecentState() ? hud.carState : null;
-          const bridge=car ? window.CarrotHudDataBridge?.deriveVehicleHudPayload?.(hud) : null;
-          const pressures=car && car.tpms && typeof car.tpms==='object' ? car.tpms : (bridge && bridge.tpms ? bridge.tpms : null);
-          let available=0;
-          const names={fl:'左前',fr:'右前',rl:'左後',rr:'右後'};
-          for (const key of Object.keys(names)) {
-            const node=n.querySelector('[data-wheel="'+key+'"]');
-            if (!node) continue;
-            const value=finiteWheel(pressures && pressures[key]);
-            const valid=value!=='—';
-            node.textContent=names[key]+' '+value;
-            node.classList.toggle('np4913-missing',!valid);
-            if (valid) available++;
-          }
-          const status=n.querySelector('.np4913-status');
-          if (status) status.textContent=available ? 'C4 即時 '+available+'/4' : 'C4 胎壓尚未更新';
-          n.title='C4 車輛資料：四輪胎壓；車形僅為位置示意，數值來自 C4，不提供猜測值';
-        }
-        NP_GRAPHIC_TPMS_JS_4913
-        node --check /tmp/np_4913_graphic_tpms.js
-        cat > /tmp/np_4913_restore_3d.py <<'NP_4913_PATCH_PY'
-        from pathlib import Path
-        import json,re,hashlib
-        root=Path('app/src/main')
-        maps=[root/'assets/tw_dashboard_map.html',root/'assets/np_maplibre_preview_498.html']
-        before={str(x):hashlib.sha256(x.read_bytes()).hexdigest() for x in maps}
-        path=root/'java/com/jixiexiaoge/drivingassist/TaiwanDashActivity.kt'
-        source=path.read_text(encoding='utf-8')
-        def once(old,new,label):
-            global source
-            found=source.count(old)
-            if found!=1: raise RuntimeError(f'{label}: expected exactly one anchor, found {found}')
-            source=source.replace(old,new,1)
-        once('button("實際影像")', 'button("3D 即時")', 'restore real-data 3D button')
-        start=r'(?m)^([ \t]*)private fun npShow3dPreview\(\) \{[\s\S]*?(?=^[ \t]*private fun npConfirmExit\(\) \{)'
-        matches=list(re.finditer(start,source))
-        if len(matches)!=1:raise RuntimeError('restore original 3D handler: expected one, found '+str(len(matches)))
-        method='''private fun npShow3dPreview() {
-            if (!cameraLive || !::carrot.isInitialized || !isSameCarrot(carrot.url.orEmpty())) {
-                Toast.makeText(this, "請先連接 C4，才能讀取即時車道模型", Toast.LENGTH_LONG).show()
-                return
-            }
-            carrot.evaluateJavascript("window.__npShowLive3D && window.__npShowLive3D();", null)
-        }
-        '''
-        m=matches[0]
-        source=source[:m.start()]+m.group(1)+method.replace('\n','\n'+m.group(1))+source[m.end():]
-        exp=r'(?m)^([ \t]*)val npRealJs4912 = ("(?:\\.|[^"\\])*")[ \t]*$'
-        found=list(re.finditer(exp,source))
-        if len(found)!=1: raise RuntimeError('embedded v4.9.12 JS not found uniquely: '+str(len(found)))
-        m=found[0]
-        js=json.loads(m.group(2))
-        a=js.index('function updateTpms() {')
-        b=js.index('window.__npRealCamera4912 = function',a)
-        graphic=Path('/tmp/np_4913_graphic_tpms.js').read_text(encoding='utf-8').strip()+'\n          '
-        js=js[:a]+graphic+js[b:]
-        override=r'window\.__npShowLive3D\s*=\s*function\s*\(\)\s*\{\s*return window\.__npRealCamera4912\(true\);\s*\};'
-        js,n=re.subn(override,'',js)
-        if n!=1:raise RuntimeError('3D override to remove found '+str(n))
-        assert 'window.__npShowLive3D = function' not in js
-        assert 'np4913-grid' in js and 'window.__npRealCamera4912' in js
-        assert '$' not in js, 'Kotlin string interpolation must be excluded'
-        source=source[:m.start(2)]+json.dumps(js,ensure_ascii=False)+source[m.end(2):]
-        assert 'window.__npShowLive3D && window.__npShowLive3D();' in source
-        assert 'carrot.loadUrl(target)' in source
-        assert 'mapPanel.addView(map' in source
-        path.write_text(source,encoding='utf-8')
-        gradle=Path('app/build.gradle.kts')
-        g=gradle.read_text(encoding='utf-8')
-        assert g.count('versionName = "4.9.12-real-camera-tpms"')==1
-        assert 'applicationIdSuffix = ".taiwan"' in g and 'signingConfig = signingConfigs.getByName("release")' in g
-        g=g.replace('versionName = "4.9.12-real-camera-tpms"','versionName = "4.9.13-live3d-graphic-tpms"',1)
-        g,n=re.subn(r'versionCode = (\d+)',lambda m:'versionCode = '+str(int(m.group(1))+1000000),g,count=1)
-        assert n==1
-        gradle.write_text(g,encoding='utf-8')
-        manifest=Path('app/src/debug/AndroidManifest.xml')
-        text=manifest.read_text(encoding='utf-8')
-        assert text.count('NaviPilot Taiwan 4.9.12')==1
-        manifest.write_text(text.replace('NaviPilot Taiwan 4.9.12','NaviPilot Taiwan 4.9.13',1),encoding='utf-8')
-        for x in maps:
-            assert hashlib.sha256(x.read_bytes()).hexdigest()==before[str(x)],'Do not modify map: '+str(x)
-        print('PASS v4.9.13: restores C4 modelV2/radarState 3D button and handler; graphical four-wheel C4-only TPMS; original WebRTC video and map assets retained.')
-        NP_4913_PATCH_PY
-        python3 -m py_compile /tmp/np_4913_restore_3d.py
-        python3 /tmp/np_4913_restore_3d.py
-        python3 - <<'NP_4913_STATIC_VERIFY'
-        from pathlib import Path
-        import re,json
-        src=Path('app/src/main/java/com/jixiexiaoge/drivingassist/TaiwanDashActivity.kt').read_text()
-        m=re.search(r'(?m)^\s*val npRealJs4912 = ("(?:\\.|[^"\\])*")\s*$',src)
-        assert m
-        js=json.loads(m.group(1))
-        assert 'np4913-graphic' in js and 'function updateTpms()' in js
-        assert 'window.__npShowLive3D = function' not in js
-        assert 'button("3D 即時")' in src
-        assert 'window.__npShowLive3D && window.__npShowLive3D();' in src
-        assert 'carrot.loadUrl(target)' in src
-        g=Path('app/build.gradle.kts').read_text()
-        assert 'versionName = "4.9.13-live3d-graphic-tpms"' in g
-        print('PASS: original 3D hook present, graphical TPMS source present, map and C4 integration preserved.')
-        NP_4913_STATIC_VERIFY
+        file=$(mktemp)
+        base64 -d <<'NP_PACKED_REPLAY' | gzip -dc > "$file"
+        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
+        JQAA
+        NP_PACKED_REPLAY
+        printf "%s  %s\n" "87080f5b91f8672e7853c64e2b76fbb3aa8a2acea8a6250afcd799bda78501e5" "$file" | sha256sum -c -
+        bash -n "$file"
+        bash --noprofile --norc -e -o pipefail "$file"
+        rm -f "$file"
     - name: Reserve black letterbox for always-expanded TPMS (no video overlap)
       shell: bash
       run: |
@@ -3955,252 +3544,88 @@ jobs:
         GH_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
-        # Reuse only a complete, recent, hash-verified road index. Never reuse a partial download.
-        CACHE=/tmp/np-road-cache-v3
-        mkdir -p "$CACHE" app/src/main/assets
-        if python3 - "$CACHE" <<'NP_CHECK_ROAD_CACHE'
-        import datetime,gzip,hashlib,json,pathlib,re,sqlite3,sys,tempfile
-        p=pathlib.Path(sys.argv[1]); m=json.loads((p/'tw_roads_meta.json').read_text())
-        assert m['schema']=='1' and m['road_identity_version']=='2' and m['license']=='ODbL-1.0'
-        assert re.fullmatch('[a-f0-9]{64}',m['db_sha256'])
-        assert int(m['roads'])>10000 and int(m['tagged_roads'])>100 and int(m['segments'])>100000
-        assert 'OpenStreetMap contributors' in (p/'tw_roads_LICENSE.txt').read_text()
-        stamp=datetime.datetime.fromisoformat(m['source_timestamp'].replace('Z','+00:00'))
-        assert datetime.timedelta(0)<=datetime.datetime.now(datetime.timezone.utc)-stamp<=datetime.timedelta(days=7), 'Cache source older than 7 days'
-        limit=int(m['db_bytes']); assert 0<limit<=2_000_000_000
-        with tempfile.TemporaryDirectory() as t:
-            db=pathlib.Path(t)/'check.sqlite'; h=hashlib.sha256(); size=0
-            with gzip.open(p/'tw_roads.sqlite.gz','rb') as g, db.open('wb') as f:
-                while chunk:=g.read(1024*1024):
-                    size+=len(chunk); assert size<=limit; h.update(chunk); f.write(chunk)
-            assert size==limit and h.hexdigest()==m['db_sha256'], 'Cached DB hash or size mismatch'
-            with sqlite3.connect(db.as_uri()+'?mode=ro',uri=True) as c:
-                assert c.execute('PRAGMA quick_check').fetchone()[0]=='ok'
-                assert c.execute('PRAGMA user_version').fetchone()[0]==1
-                assert dict(c.execute('SELECT key,value FROM metadata'))['source_sha256']==m['source_sha256']
-                assert c.execute('SELECT COUNT(*) FROM way_identity').fetchone()[0]==int(m['roads'])
-        print('Reusing verified cached Taiwan road database:',m['source_timestamp'])
-        NP_CHECK_ROAD_CACHE
-        then
-          cp "$CACHE"/tw_roads.sqlite.gz "$CACHE"/tw_roads_meta.json "$CACHE"/tw_roads_LICENSE.txt app/src/main/assets/
-        else
-          echo 'No recent verified road cache; building from public Taiwan extract.'
-        python3 -m venv /tmp/np4923-venv
-        /tmp/np4923-venv/bin/pip install --disable-pip-version-check 'osmium==4.3.1'
-        mkdir -p /tmp/np4923-data
-        # Use the verified public endpoint. Keep partial bytes only for the same upstream checksum.
-        PBF=/tmp/np4923-data/taiwan.osm.pbf
-        URL=https://download.geofabrik.de/asia/taiwan-latest.osm.pbf
-        fetched=0
-        rm -f "$PBF.part" "$PBF.md5" "$PBF.md5.new"
-        for attempt in 1 2 3; do
-          family=()
-          if [ "$attempt" -eq 2 ]; then family=(-4); fi
-          echo "Taiwan extract download attempt $attempt/3"
-          if ! curl "${family[@]}" --fail --location --proto '=https' --proto-redir '=https' --retry 2 --retry-connrefused --retry-delay 5 --connect-timeout 30 --max-time 60 --silent --show-error --output "$PBF.md5.new" "$URL.md5"; then
-            echo '::warning::Could not retrieve upstream checksum; retrying.'
-            sleep 5
-            continue
-          fi
-          if ! python3 - "$PBF.md5.new" <<'NP_CHECK_MD5'
-        import pathlib,re,sys
-        v=pathlib.Path(sys.argv[1]).read_text().split()
-        assert v and re.fullmatch(r'[0-9a-fA-F]{32}',v[0]), 'Invalid upstream checksum'
-        NP_CHECK_MD5
-          then
-            echo '::warning::Upstream checksum was invalid; retrying.'
-            sleep 5
-            continue
-          fi
-          if ! cmp -s "$PBF.md5.new" "$PBF.md5"; then
-            rm -f "$PBF.part"
-          fi
-          mv "$PBF.md5.new" "$PBF.md5"
-          resume=()
-          if [ -s "$PBF.part" ]; then
-            resume=(--continue-at -)
-            echo "Resuming existing partial extract ($(stat -c %s "$PBF.part") bytes)"
-          fi
-          rc=0
-          curl "${family[@]}" --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 30 --max-time 1200 --speed-limit 1024 --speed-time 120 --progress-bar "${resume[@]}" --output "$PBF.part" "$URL" || rc=$?
-          # Verify even after a transport error, in case all bytes arrived before disconnect.
-          if [ -s "$PBF.part" ] && python3 - "$PBF.part" "$PBF.md5" <<'NP_CHECK_PBF'
-        import hashlib,pathlib,re,sys
-        p,m=map(pathlib.Path,sys.argv[1:]); token=m.read_text().split()[0]
-        assert re.fullmatch(r'[0-9a-fA-F]{32}',token), 'Invalid upstream checksum'
-        assert p.stat().st_size>10_000_000, 'Incomplete Taiwan extract'
-        with p.open('rb') as f: assert hashlib.file_digest(f,'md5').hexdigest()==token.lower(), 'PBF checksum mismatch'
-        print('Geofabrik PBF checksum matched')
-        NP_CHECK_PBF
-          then
-            mv "$PBF.part" "$PBF"
-            fetched=1
-            break
-          fi
-          # A completed but mismatched transfer, an unsupported range, or an HTTP error
-          # must start fresh. Preserve partial bytes only after recoverable transport errors.
-          case "$rc" in
-            18|28|52|55|56) echo '::warning::Interrupted transfer; will resume if checksum is unchanged.' ;;
-            *) rm -f "$PBF.part"; echo "::warning::Transfer not reusable (curl exit $rc); retry from start." ;;
-          esac
-          sleep 5
-        done
-        if [ "$fetched" != 1 ]; then
-        set -euo pipefail
-        D=$(mktemp -d)
-        gh release download np-taiwan-roads --dir "$D" -p tw_roads_meta.json -p tw_roads_LICENSE.txt
-        HASH=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["db_sha256"])' "$D/tw_roads_meta.json")
-        [[ "$HASH" =~ ^[a-f0-9]{64}$ ]]
-        gh release download np-taiwan-roads --dir "$D" -p "roads-$HASH.sqlite.gz"
-        mv "$D/roads-$HASH.sqlite.gz" "$D/tw_roads.sqlite.gz"
-        python3 - "$D" <<'VERIFY_RELEASE'
-        import datetime,gzip,hashlib,json,pathlib,re,sqlite3,sys,tempfile
-        p=pathlib.Path(sys.argv[1]); m=json.loads((p/'tw_roads_meta.json').read_text())
-        assert m['schema']=='1' and m['road_identity_version']=='2' and m['license']=='ODbL-1.0'
-        assert re.fullmatch('[a-f0-9]{64}',m['db_sha256'])
-        assert int(m['roads'])>10000 and int(m['tagged_roads'])>100 and int(m['segments'])>100000
-        assert 'OpenStreetMap contributors' in (p/'tw_roads_LICENSE.txt').read_text()
-        stamp=datetime.datetime.fromisoformat(m['source_timestamp'].replace('Z','+00:00'))
-        assert datetime.timedelta(0)<=datetime.datetime.now(datetime.timezone.utc)-stamp<=datetime.timedelta(days=7), 'Cache source older than 7 days'
-        limit=int(m['db_bytes']); assert 0<limit<=2_000_000_000
-        with tempfile.TemporaryDirectory() as t:
-            db=pathlib.Path(t)/'check.sqlite'; h=hashlib.sha256(); size=0
-            with gzip.open(p/'tw_roads.sqlite.gz','rb') as g, db.open('wb') as f:
-                while chunk:=g.read(1024*1024):
-                    size+=len(chunk); assert size<=limit; h.update(chunk); f.write(chunk)
-            assert size==limit and h.hexdigest()==m['db_sha256'], 'Cached DB hash or size mismatch'
-            with sqlite3.connect(db.as_uri()+'?mode=ro',uri=True) as c:
-                assert c.execute('PRAGMA quick_check').fetchone()[0]=='ok'
-                assert c.execute('PRAGMA user_version').fetchone()[0]==1
-                assert dict(c.execute('SELECT key,value FROM metadata'))['source_sha256']==m['source_sha256']
-                assert c.execute('SELECT COUNT(*) FROM way_identity').fetchone()[0]==int(m['roads'])
-        print('Verified Taiwan roads:',m['source_timestamp'])
-        VERIFY_RELEASE
-        echo '::warning::No new Geofabrik data. Using a verified existing release (at most seven days old).'
-        echo '### Existing road release retained. No new data downloaded from Geofabrik.' >> "$GITHUB_STEP_SUMMARY"
-        cp "$D"/tw_roads* app/src/main/assets/
-          echo "fallback=yes" >> "$GITHUB_OUTPUT"
-        else
-        rm -f "$PBF.md5" "$PBF.md5.new"
-        cat > /tmp/np4923_build_db.py <<'NP4923_BUILD_DB'
-        import sys, sqlite3, math, re, pathlib, gzip, shutil, hashlib, datetime, json, os
-        import osmium
-        src, dest = map(pathlib.Path,sys.argv[1:3]); dest.mkdir(parents=True,exist_ok=True)
-        db=dest/'tw_roads.sqlite'; db.unlink(missing_ok=True)
-        c=sqlite3.connect(db); c.executescript('''PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA temp_store=MEMORY;
-        CREATE TABLE segments(tile INTEGER NOT NULL, way INTEGER NOT NULL, seq INTEGER NOT NULL, a INTEGER NOT NULL,b INTEGER NOT NULL,c INTEGER NOT NULL,d INTEGER NOT NULL, speed INTEGER NOT NULL, kind TEXT NOT NULL, PRIMARY KEY(tile,way,seq)) WITHOUT ROWID;
-        CREATE TABLE way_identity(way INTEGER PRIMARY KEY,name TEXT NOT NULL,ref TEXT NOT NULL,oneway INTEGER NOT NULL);
-        CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL); PRAGMA user_version=1;''')
-        classes=set('motorway motorway_link trunk trunk_link primary primary_link secondary secondary_link tertiary tertiary_link unclassified residential living_street service road track'.split())
-        # Non-car access and uncertain conditional speeds are not used as positive evidence.
-        def oneway(tags):
-            # Only explicit, unconditional passenger-car travel direction is eligible.
-            if any(k.startswith('oneway:') for k in tags): return 0
-            v=tags.get('oneway','').lower()
-            return 1 if v in ('yes','1','true') else -1 if v=='-1' else 0
-        def num(v):
-            m=re.fullmatch(r'([0-9]{1,3})(?:\s*km/h)?',v.strip())
-            return int(m[1]) if m and 5<=int(m[1])<=140 else 0
-        def speed(tags):
-            if 'maxspeed:lanes' in tags:
-                parts=tags['maxspeed:lanes'].split('|')
-                if oneway(tags)!=1 or str(len(parts))!=tags.get('lanes') or len(parts)<2:return 0
-                values={num(x) for x in parts}
-                if len(values)!=1 or 0 in values:return 0
-                common=next(iter(values))
-                if any(num(tags[k])!=common for k in ('maxspeed','maxspeed:forward','maxspeed:backward','maxspeed:motorcar') if k in tags):return 0
-                tags=dict(tags);del tags['maxspeed:lanes'];tags['maxspeed']=str(common)
-            keys=set(tags)
-            # These limits apply to other vehicle classes, not the passenger car.
-            other={'hgv','goods','bus','coach','motorcycle','moped','agricultural','hazmat','trailer','bicycle'}
-            allowed={'maxspeed:type','maxspeed:source','maxspeed:forward','maxspeed:backward','maxspeed:motorcar'}
-            for k in keys:
-                if not k.startswith('maxspeed:') or k in allowed: continue
-                if k.split(':')[1] in other or k.split(':')[1]=='advisory': continue
-                return 0  # lane/conditional/unknown qualifier: do not guess.
-            if any(tags.get(k) in ('no','private') for k in ('access','motor_vehicle','motorcar')): return 0
-            if any(k in keys for k in ('access:conditional','motor_vehicle:conditional','motorcar:conditional')): return 0
-            base=num(tags.get('maxspeed:motorcar',tags.get('maxspeed','')))
-            forward=num(tags.get('maxspeed:forward','')) if 'maxspeed:forward' in keys else base
-            backward=num(tags.get('maxspeed:backward','')) if 'maxspeed:backward' in keys else base
-            if 'maxspeed:motorcar' in keys and ('maxspeed:forward' in keys or 'maxspeed:backward' in keys):
-                if forward!=base or backward!=base:return 0
-            d=oneway(tags)
-            if d==1:return forward
-            if d==-1:return backward
-            return forward if forward==backward else 0
-        # Preserve strict unknown policies; verify cases without downloading any data.
-        assert speed({'maxspeed':'110','maxspeed:hgv':'90'})==110
-        assert speed({'maxspeed':'100','maxspeed:conditional':'80 @ (wet)'})==0
-        assert speed({'maxspeed':'100','maxspeed:lanes':'100|80'})==0
-        assert speed({'oneway':'yes','maxspeed:forward':'100'})==100
-        assert speed({'oneway':'-1','maxspeed:backward':'80'})==80
-        assert speed({'maxspeed:forward':'100','maxspeed:backward':'80'})==0
-        assert speed({'maxspeed:forward':'60','maxspeed:backward':'60'})==60
-        assert speed({'maxspeed':'110','maxspeed:motorcar':'100'})==100
-        assert speed({'maxspeed':'100','maxspeed:motorcar:conditional':'80 @ (wet)'})==0
-        assert speed({'maxspeed':'100','oneway':'yes','oneway:conditional':'no @ (wet)','maxspeed:forward':'80'})==0
-        assert speed({'maxspeed':'100','motorcar':'no'})==0
-
-        lane14={'lanes':'2','oneway':'yes','maxspeed:lanes':'50|50'}
-        assert speed(lane14)==50
-        for bad in [{'oneway':'no'},{'lanes':'3'},{'maxspeed':'40'},{'maxspeed:lanes':'50|60'},{'maxspeed:lanes':'50|'},{'maxspeed:conditional':'40 @ (wet)'},{'access':'no'}]:
-            assert speed({**lane14,**bad})==0
-        def segments(way,kind,kmh,pts):
-            seq=0
-            for p,q in zip(pts,pts[1:]):
-                if p is None or q is None: continue
-                a,b=p; d,e=q
-                if p==q: continue
-                # Latitude and longitude upper bound, so each piece is <= 100 m.
-                n=max(1,math.ceil(math.hypot(d-a,e-b)*111320/100))
-                for j in range(n):
-                    x,y=a+(d-a)*j/n,b+(e-b)*j/n
-                    z,w=a+(d-a)*(j+1)/n,b+(e-b)*(j+1)/n
-                    tile=math.floor((x+z)*250)*1000000+math.floor((y+w)*250)
-                    yield (tile,way,seq,round(x*1e6),round(y*1e6),round(z*1e6),round(w*1e6),kmh,kind);seq+=1
-        class Roads(osmium.SimpleHandler):
-            def __init__(self): super().__init__();self.rows=[];self.ident=[];self.ways=0;self.tagged=0;self.count=0;self.missing=0;self.classes={}
-            def flush(self):
-                c.executemany('INSERT INTO segments VALUES(?,?,?,?,?,?,?,?,?)',self.rows); self.rows.clear();c.executemany('INSERT INTO way_identity VALUES(?,?,?,?)',self.ident);self.ident.clear();c.commit()
-            def way(self,w):
-                kind=w.tags.get('highway','')
-                if kind not in classes or w.tags.get('area')=='yes': return
-                tags={t.k:t.v for t in w.tags};kmh=speed(tags);pts=[]
-                def clean(x): return ''.join(ch for ch in x if ch.isprintable()).strip()[:120]
-                self.ident.append((w.id,clean(tags.get('name:zh-Hant',tags.get('name',''))),clean(tags.get('ref','')),oneway(tags)))
-                q=self.classes.setdefault(kind,[0,0]);q[0]+=1;q[1]+=int(kmh>0)
-                for n in w.nodes:
-                    if not n.location.valid(): pts.append(None);self.missing+=1
-                    else: pts.append((n.lat,n.lon))
-                self.ways+=1; self.tagged+=int(kmh>0)
-                for row in segments(w.id,kind,kmh,pts):
-                    self.rows.append(row);self.count+=1
-                    if len(self.rows)>=20000:self.flush()
-        h=Roads();h.apply_file(str(src),locations=True,idx='flex_mem');h.flush()
-        assert h.ways>10000 and h.count>100000 and h.tagged>100 and c.execute('SELECT COUNT(*) FROM way_identity').fetchone()[0]==h.ways, (h.ways,h.count,h.tagged)
-        # OSM source timestamp from PBF header, not device position or build time.
-        r=osmium.io.Reader(str(src)); stamp=r.header().get('osmosis_replication_timestamp'); r.close()
-        meta={'schema':'1','road_identity_version':'2','class_coverage':json.dumps(h.classes,sort_keys=True),'source':'Geofabrik Taiwan / OpenStreetMap contributors','source_url':'https://download.geofabrik.de/asia/taiwan.html','license':'ODbL-1.0','license_url':'https://opendatacommons.org/licenses/odbl/1-0/','attribution':'https://www.openstreetmap.org/copyright','source_timestamp':stamp or 'unknown','built_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'source_sha256':hashlib.file_digest(src.open('rb'),'sha256').hexdigest(),'roads':str(h.ways),'tagged_roads':str(h.tagged),'segments':str(h.count),'missing_nodes':str(h.missing)}
-        c.executemany('INSERT INTO metadata VALUES(?,?)',meta.items());c.commit();assert c.execute('PRAGMA quick_check').fetchone()[0]=='ok';c.close()
-        # Content-addressed install; compress the distributable independently of APK packaging.
-        meta['db_sha256']=hashlib.file_digest(db.open('rb'),'sha256').hexdigest();meta['db_bytes']=str(db.stat().st_size)
-        with db.open('rb') as f,gzip.open(dest/'tw_roads.sqlite.gz','wb',compresslevel=6) as g:shutil.copyfileobj(f,g)
-        (dest/'tw_roads_meta.json').write_text(json.dumps(meta,ensure_ascii=False,indent=2),encoding='utf-8')
-        (dest/'tw_roads_LICENSE.txt').write_text('© OpenStreetMap contributors\nDatabase: ODbL 1.0 https://opendatacommons.org/licenses/odbl/1-0/\nhttps://www.openstreetmap.org/copyright\nSource: https://download.geofabrik.de/asia/taiwan.html\nDerived from road geometry, highway, name, ref, oneway and maxspeed; includes unknown limits. Passenger-car candidate only; no inferred default speed.\n',encoding='utf-8')
-        print(json.dumps(meta,indent=2));print('compressed bytes', (dest/'tw_roads.sqlite.gz').stat().st_size);db.unlink()
-        NP4923_BUILD_DB
-        /tmp/np4923-venv/bin/python /tmp/np4923_build_db.py /tmp/np4923-data/taiwan.osm.pbf app/src/main/assets
-          cp app/src/main/assets/tw_roads.sqlite.gz app/src/main/assets/tw_roads_meta.json app/src/main/assets/tw_roads_LICENSE.txt "$CACHE"/
-        fi
-        fi
-        # APK packaging may transform .gz assets; preserve the gzip bytes under a neutral name.
-        mkdir -p np-road-db-artifact
-        cp app/src/main/assets/tw_roads.sqlite.gz np-road-db-artifact/tw_roads.sqlite.gz
-        cp app/src/main/assets/tw_roads_meta.json app/src/main/assets/tw_roads_LICENSE.txt np-road-db-artifact/
-        mv app/src/main/assets/tw_roads.sqlite.gz app/src/main/assets/tw_roads.sqlite.pack
-        cmp app/src/main/assets/tw_roads.sqlite.pack np-road-db-artifact/tw_roads.sqlite.gz
-        rm -f /tmp/np4923-data/taiwan.osm.pbf
+        file=$(mktemp)
+        base64 -d <<'NP_PACKED_REPLAY' | gzip -dc > "$file"
+        H4sIAAAAAAACA+0723bbRpLv/IoO5R0AMgCSkuXxkIYzsiXHPrEtH10ym1W0PCDQJGHhZjQoir7M/+xv7JdtVTUaaJCU7GTmbaPE
+        EtHorqque1U3BS+ZwxcZy6OcT/0o7uywU74QnGVpvGI+C7Ikj3nJbVbwgKelzea+mDs3vIimEQ9Zkfkhi9KQ37rsHYdhmIfLfZb7
+        RRn5MQuzZRrDLLfz4vDFq2OvVyZ5L80dXOkEfjDnzs1+J7kOo4I5Oes+oGld5ud5TxRBL/GjtOcLwUvRiaYsX5XzLN1nTjPz6VPj
+        3fsxfHzx8/j05PBoTONGJ0ryrChZ6Je8jBJuzz5FuY3kx9HE/iCy1M79kh4KbouPcVTyfVushF3yJJ9GMe/kXjXDfQ9/TXjn+sXs
+        5nJwZY1Y4iEMF/cmTDPvGeVyjJsS44SXvosvDcstuB+OS35bmpbVwW0ARcmlIWDfiW9ceZ4xMJifhjiIq8dRCGyOytUYmCkigIFz
+        9uo5cQRiEJxGT44mb5yB2zcU4IK700UcJ34ZzE3j0nemfedvV58fP/pq2LA2nIzF3N87eGxc1bREaWlWqAUMPxv04YeQVW9Kfzbj
+        4VifoL8WfJYAwc3avoJsnOQ8PSsLzsu3fg6alJZFNFmUWSEMWM1aLHvz+sXxu7Njt7wt20zriNJPck8J0a0/TIssiUQ2zQrYLlGS
+        LYqAj/ElrTGuAE4e+wE3jf8ybONhvz/s941GDDUo/BXyuPTNvvV0C6o0W5qtyZ+ylLuLMrAcwqStaUCF/kp4f7VsZrxAJWeSPJbF
+        IRhJOfdT9leGc4xOHCVR6VX8BBlNViVHfo5YRWj/KU156u2Ngb/qX2cZlXOmdNU956jufrE6isBUgcsr0wIArBx2GPyEk7Yul1bP
+        ALKCa1dqvjFic68yDldqiQkUiOgT9/oEgdChDbkZCFaXXgXCnX0CNhcTg/DObMAppxrLamwqaSFocyCaBfNFej30ZiRxc9Dfe7SL
+        v6xmHv4gEQ+9GCDR/IYx+OKpR8wB8t1FjnKoJ03dZRHVzwRRW+fJdaTLc3fOb8NoBopjWp7XNhUlwZAdPSfvx7KCIDDQPzI1o+FP
+        5UZc0PYUpGACC3wxXhSRaT00fkyykHtFZtgw4J0XC05cCZrdVvQFLr/lwQJoN96fHv709pB9XETB9ZgEBvYx5YAVdNC0LvvoCLJr
+        49sgwC0XtVPZgDFYBxBGQL4G5ez4zfGLc3bNV/aNHy84e3l68pahqwOm+2BWtQUqxhEj18buIbNC8OLk4t25uWtJ+Et/VXvETaLX
+        nFcnL3DEwAgWpTNWR6lAyu/cj5ZgdxSzkOiJL/iQPOOm77A6W2JKp5zzFLYQNHGqt2kEm++aiLDlneb6tgW9XofHggNSDjtnxrus
+        isSsHYNpiyM2WURxiHtH98jyxQTihdo3+NPCD0rX6NRBNAEo6Q2rYvKjv+3tOzjQWR/oTYAeyBHAbwN/4pg5ThgJfxJzB0adSqsc
+        0k9mZCKJFonnPXL33YHRxHYdKvIfko0LyBWAqc1mKpJ5GuYZCNNlP3Oe18kEuUaZm4Djp5XCTzhb5AICjZ8wokAsErfz/vlLbx1h
+        ryROuECgm0+mnYvTN968LHMx7PXqPGXGs6k/KaJrN+Qgg0itcmJwLqKsF5Mu8hC8Y5EwZwqSBZQuUtqtPifhgfbRTfmy20Gy/RK9
+        NsZeNmB7bH8ESRIIeOonUbzyTHRVkOlcwtJqZheStI8w82qEW07rmc4jdHORUo5uW9B16lUjVPB6+12J4wcWLIoYEH2WIC//fvUV
+        kDmYCsKfOAv8EgQLH/MiK0H9JLsMNeAUHGWrDRe8LFZAavXJQUdY8Ck4n7AegwDpr9gBPFdu0kHDyxYl2+/DYOLf0gB7jE8C4gRo
+        O3yYZ0uHFwUw0HFgcg7z28yFR5AosV0yiryNtJvhcOkXKVjGcPgiW8QhSzPMlyAlgax1U39G9G4F813pWkWMenhAnzGVidIFGiUx
+        nxipJ6YtovT09O3RQZ2X6snnSnRu7s419XzIFTm4GbNOYm4ogLUSv8K4hLQPkr9D5+XV5/09SP5uwF1iKvI6Bd8dhZv7NTo6jbCn
+        u9l3sb4WnLQAXSbIv59vQZIzR2xKUhmQJskNO1OAkpu718PrggOVXDOsGp+01isdRzWXdJOodXzQPqvhRfcUp6CP5beRKPGDck/K
+        8MwHJrhJWBaw/2ihsqQHs2rKi4Cyq3+3Fd5vV4O9PllWznnoyCwIs656SE2S8GfAEuFM/AIJlOxRBLasUHk+MMEu+/IFt/bgR9jb
+        DvsFnfuKgaGlzJ+WkP/6DBiVCrIDMmkbnWHgY+UYKzfvF0V0A25jwsFpckhIRLUt9y45sr/8ZcMONxyybo8wWNujqgzX7DK3Ey/x
+        c1O3TruxziHm6WV2zVMv2WanYHhbq7MtRkpQvmGlFajcRf1CLOUYU1EovVRZQOtV2b4W+g1ZM1QZfJ2qT4cqHVMFAFYU4yohntoG
+        8A2Sr1aOTMRC8bvkhYk0Aycbh9AkxlVG9pOKqaw9z6cQamjJFrzXvU9t2ZoYu/RGhV+ZuE6AT9fKqHbYYd24APUBDVUEwSMp3pSD
+        xgFfFqlY5Ch9TKP8dMZtTO7hxavz8/dSMwleshBQNZRAAyRWXMxd9h7+8AJCx5bUROo4pGkZpDWYJK1ru0ANJm3vPiiCLug+bWLw
+        5Mveky8He18ODr4cPLY2Xe/rFAAXi7zU9jGCwgNMRhommkXN3UjA/oI5bit0DTYaERLIrDf86KjybBqq8wp8FScXlOwxkxwV+D3I
+        JYrAqry9TDaJPW5X4uHCDzqN9w8hZ+9UOU0luC77wYP0R/lesdGJOvIemMk15ivMCa3ObA7IYo5Mq/OaNHeq3IxSacpK0U0ddTHd
+        3JJ966Na3t15dXj2CtDVviNgRuUVqE8E5j5iUpXrno9JNqSHaeuyW5eN3SvLQEK2lABdq3OJfECcXeb9k/233qh5wK6u/sBeuzTo
+        ENCmEul2yH6OetvftgjUV+k+9Ig85i/Hp69f/jo+hRrt8OzP3tqfvbU/e2t/9tb+7K39/+ut/aIaNVozTdzdRGvHjc5GRvMuY1Cv
+        sSY/xA277IL6d37TFqpLLRUXTSivkgyzMior0NrR/i0oOyWSnZ0ddlyvwgiqlkLO4kcp5ESswo4460ALyCidqUmC1OnZMwiEP70+
+        f3XxfHx2fvx+fHbx9u3h6a/dDnUCj5pu3u72Fp4qHadQ3Uz84NpbcdFtgT25OH9/cd6VzT49QdvWRIJ6kD3T22lj6vuNwSLylSxw
+        aPT5xes3R+Oj53W8xgis7MjG9HuOB3t23YsgHwQz5osyiu26JGrivMyHWCYURNnr68COYRbInXnsvmppH10vznOpKwjzCoxwZLA2
+        CXmcXUvz7YBbxZkbvhDcKWx0kcZRem2Cn0BdaVYF3qafAJy1MYigiHJQZEPZ7gdQ29SPx+RATl6+HLHqhVhB9lxkabYQrXEMC2MB
+        UYB7b4/fnpz+Ouq8OD0+PD9m54fP3xwzFbbNEt3w63fnxz8dn7J3J+fs3cWbNzba3ZZRwT9uGfU3xyabQ8HmULgNBVb3W8avI/DT
+        58f/ea6NvT99jRrOfj7+lfZhA9U20GhZ7B+gsaCu7PTkH6+P1vau+xRT36gGz06xZdvGV/Dp2gh4om2MstYQKidpgvOUEHRM0pu2
+        AFu1HHWn7Q1GoBGgPTGarPDAbE0jyUDISIT6MEaVg8proX7LAXCNCSQH6q8cFFD+pSEO15+q5RwLRhhXH+QwlGqIu2rpcyG5CIVl
+        HN2gggvK9hgWnZCmSo+GRf21oVoNVmcHPFrqBD6UsEHAhaAADIABkY/9FSAjwk4SQCVdwB4LpwqP+rMQL/NMwAwoa/kNEhBwtxOC
+        aKQwTMhXRZU/7LATLHX5LeAOotJGNBr4HNkIhWdB1ACdNzyGsIfZE3ayoDTlcTSLoKZ0CRzUhn66Mq9dqiIFxnvTkFiHkN9g1/wa
+        E1tJAbpwMFomk6cbD0fdGYpMLoFUCQJa1Zyo2nq0YICIbihDNsAFw7wB/ANRckCCrpc5cgoEfgeKBxrqEwvSRWLeVJtPvLVejnlJ
+        xcDA3v9qmT8OfxO710lvbv1o2DewI3A4KB2NDhlcodRBZAmJ6eCpV48+9QaP+jpykpbOflhmJP4tjQ9jP+Uy78cZTcaDtb0g5lyu
+        T76qlMb4Ylj1/Kgt6B+8AaVjZWFifkjQLBhtuC1hWTirmfF0b9gSD4kI7VB4n5GJt1Kct0gvrfiqE4Bw5GyFv48T5dAm4CBLErDe
+        FOsZcPqFWtvaFGoWYiZOXF8BYLmsUSuz5g+oQ82qKRp90RrC4L0+Rt4B1NwgaWpqukEtDnuU/NGEEVQzbLt4Ru1hSPhQDJJsuTfw
+        d9JNEajKJs/nHHSGkm+BmQhYaJmxrJxDXXTD51GAdYF0cTbZPZ6g1bbKYBPSHGmF99mYz25gp7MsC9FWJgv8HWSQseP+adsrAEkP
+        OfHOnxVRsIhh334Mj3P/E5gImZgPQaRAIJFcI6UO+RBYaQioag6Uq5zr7JVp5b8iF4mqFjZybqjrBzKi7XlqGFK5aVlF6lA/xqhB
+        XCt7ghVgwThfch1Xt9+Ba/HDGyivi5WxBZhSGhQnKkNPc6s9CDlQMKdQsvgxRopiCHkr0T8DrRctX1qb6bUlVTyF4siAGHUDyZzu
+        U01DRgsl03GlKbWMUbXXna5y2Iqhm+CGGuHroLe9AzSt4Q2UeFzvKTuWDmhT1vbmS4oGlUeoVOcuMI1mwYq2k1Wv6g2Te0aaKuKk
+        At4FWVPQDdD1uztgtybXO60nY/Qw7yEUBHMPLqtlCtXiHzxEjivVfDnSdmmhp4cLRWoIBa+aV4HTXjn1OwVZj4vVfI0Sz1PzVDzc
+        aXrvGFoDSF4qq8gzzEW4GMm6cUUtdkHNAzwEUxUelZbpSpaaqmElI2zjhsBYB4O+7k7QFw6Nv/WNrxbscNC/b2W/tVLX6qHxpM/+
+        zswlLy2C9DvgyNhAw1+e9LevrhKgYZXebGiFBEpb6N+92Blsda5IPK19cifVa4juhfI9QB7fBeOxhPG4//0SrE3nXibczf+tbuoP
+        CHRNRlWa2waaZjXQrVL8Fgsb6ptNQwCQazqoSYNHEHWVSu1tkrWhdgf9LweAtY1RQgKoB3262zKh+8DsUlMmRGs3qPbpSaPzUb81
+        ouN7fPer9os28x5pEoFZVXiTlFwNW91KybbdXbkPe3cXNiCZRHm3KuWx+sUy2b5O5nZeKq8JBXHVwcW95/ZH3PsnSPdhCk6j8+GW
+        g82x9oEqjZzrR/WwJQ/w7YmXj1hoc+9jC4DnfdwyfYe98aHoXoSc4kGcpTP5tMhzSEMm2QKIZyJjHLI3lkccakhA/tRjeOiQuDWg
+        1AOmmgMbm0NuwKPYpE/zVZ6VZuj4Nncm1u5gMNjf6/dgrZZqIw8+IAfoKNVM11rNt/bK8x8iDGv3Qy+1Jw9NggWfW/M+2ct6nvnh
+        4cDS5lbPrfnYnvCIyGmcZYVp3j78ZO3uHfSBTDo16T/U364eLuXbFpBVxGMIo3qrwy6Qaebt7oA/tqqHlf7wSX9YygfUD1QUawQQ
+        HnoD2VFgp3SSJZtl7lmEZ9OvQE6QEldMQm0bj6M0KsdjU/B4CtmPWORYwLr1OAKNp26RLYV3eSUfqE9QPy3xZKQvP8vTJfUUAJWl
+        eqi6ZvW7quvx+WtNyzReiHlFSFNtqSZagrmf8frd2fHpObZoTmpLYb8cvrk4PjN/tNf+Az9WE4+HH+ozIOc+7HJ0D3C9q7SGQIGl
+        15bGEg0ulk10Z0ptDnMWnGkvtc2h1Lyl2+Ru82g2V82EVq6P7TLMubGlIjmHxqwv9QvuG+BFyJWqNLZdBn4u3eth6d7Ii4wISwL4
+        OgIV8rSCfwR+BORbr8YN4N5SqKTrDNkw3A9ZhIc4BA/+AMBbeR3AjQQ17/EE37Qs1ZC4HA72+g1YjXNQOHLQaHMJz7ZE1WwNm3fD
+        T3MH1LfUs20crzLtjTUFn8pXtp4wap7jo6froQtlLezShzrSJKd72bf7V9bo42X/CkwK/g7gL3ZLgFXP+m0HlEpWplnIRdv/VJUe
+        HivLC1UuXbMxgYvAYrVrdMdWy0oeagc4dAsM8tDWEhNA+qWNgFNtU7VBIs1MM8k7aQd7QOqbqIMC2BJ2WhjIiCpK4LOlmfs65VV/
+        pbHDZ94e+schjUiTtzpzT3orazR3qYcwxkNQExsQoggsW7Gv6tpH4a1nTGN+O054YuAiBUhdKiImaKffc0lddaZdDUnW1Efg/9rh
+        lURpM7P6UGG0FRpslZ6cvVUHx/WRlTz6wTtKc+6HeEkINSbk1HKVvdEspbIIz1tondspvMqvR5l7SstqXqGjozP2wpUAwZvLPqVI
+        AJoY4yl6JNmpHZzhxRowhkzAfjrY4YZMrbrVMKSO5fbbDDKNIyMay7tHM24M6SZFuEhyAdxQzR+RFeWYWkh0amJXh3cAojmKq074
+        euyeywZq4XhRYOL13Zep3XmZYOWvrlwMmwsX9eAaTDzuxpJNNsGEmxWzXjVT9LJwEvcGTr+HPahS0idZopYvl0s6MZd99MTPCUCQ
+        5asC/HzZ7KQRw1DqBNbPVYlJTbAoLseLMjCGv+c2g9vcp6i5rU5uh9uu3YH6aNf0YImc27qGZ1fHs0PUN6nqMNa6VVK9qtTebu6U
+        VC/ILmBcnaOR31Qvq0Hra+ee4KxOYLTADEGZ7ulEMB/8iB6DR3/8GB6hVDaxw16AFsI+HD8M8X4qD9VXE0Z09Q/HqLkZRkJqA91f
+        w28qohrBynjFsik7fP8zy6Go9Gd4ZZlsrXVBwdsmmvruxd2SGdWQqhsn1L+Fhe17m5a8aNICSJc57OYyyNYzUHkfZDkxbLXbmN/w
+        2Hss74cM5Qmui+qNlGeTDybAtDpr0FrXqehGh7wapPkMnGGD2SwKPvZFEEXeSx8CoB0RF709C14GGTZVPGNRTp0nxiaW9g0kDY/x
+        v/9zj3f5LT1S39Jh6B4YuAf2+9zBb+l32v9v6RnZ5JD9Ph8GNHJ5TZlCBx3LwYIE70XarEohIYz4CX2HdmpXRyzyzllVvo5AMYMY
+        qjVR97JkD99l71sHaQGsitDB0EXTEUQnWDnlRQH4q4xJlrTub+CrNgWj3WHUpFuLEnJNectDKRVenyX9hVB6px5a60o9ao7n8WZv
+        6yrCHV8toguHd95o+Mb3eLZ+V5i+pbXtMsaWL2zdN027PXrvNP1rXPWXvDrTCP/fafsZkPuqur8LEYERBQQNL5lWrU30XegDqnvF
+        UGHStfmUL2BhTPrkNt+sUt+nDicOXkee+kHZ+f7tb1m9Zdq3AP4RRm3DjHdW/w1yU9OQ6x38ksn3Tv5edshLOt/6itn/Aa9g56Vi
+        PwAA
+        NP_PACKED_REPLAY
+        printf "%s  %s\n" "a96ea24e763fd3a37fcd5c3c722dbe834be662f40d23d6262a78f06eafd64c4b" "$file" | sha256sum -c -
+        bash -n "$file"
+        bash --noprofile --norc -e -o pipefail "$file"
+        rm -f "$file"
     - name: Save validated road database before APK compilation
       if: steps.np_road_cache.outputs.cache-hit != 'true' && steps.road_input.outputs.fallback != 'yes'
       uses: actions/cache/save@v4
@@ -4421,97 +3846,48 @@ jobs:
       shell: bash
       run: |
         set -euo pipefail
-        cat > /tmp/np49238_patch.py <<'NP49238_PATCH'
-        from pathlib import Path
-        import re
-        from xml.etree import ElementTree as ET
-        root=Path('app/src/main'); base=root/'java/com/jixiexiaoge/drivingassist'; p=base/'TaiwanDashActivity.kt'; s=p.read_text(encoding='utf-8')
-        def once(a,b):
-            global s
-            assert s.count(a)==1, ('map speed/awake anchor', a[:180], s.count(a))
-            s=s.replace(a,b,1)
-        # Offline map lookup is a foreground display feature, independent of monitoring and C4.
-        once('return TaiwanRoadSpeedCache.diagnostics(fix,roadConsentGranted() && TaiwanDashState.enabled(this),npRoadForeground49217)', 'return TaiwanRoadSpeedCache.diagnostics(fix,roadConsentGranted(),npRoadForeground49217)')
-        once('val allowed=roadConsentGranted() && TaiwanDashState.enabled(this) && npRoadForeground49217','val allowed=roadConsentGranted() && npRoadForeground49217')
-        # Keep the C4 read-only bridge's original monitoring gate, including its diagnostic object.
-        old='''    private fun npPublishOsmLimit49215(fix: android.location.Location) {
-                val allowed=roadConsentGranted() && npRoadForeground49217
-                if(allowed) TaiwanRoadSpeedCache.refreshIfNeeded(this,fix) {
-                    runOnUiThread { if(!isDestroyed && !isFinishing && npRoadForeground49217) lastPosition?.let{npPublishOsmLimit49215(it)} }
-                }
-                val diag=npRoadStatus49217(fix)
-                val value=if(allowed && !diag.isNull("value"))diag.optInt("value").takeIf{it in 5..140}?.toString() ?: "null" else "null"
-                val reason=org.json.JSONObject.quote(diag.optString("reason"))
-                if(mapReady)map.evaluateJavascript("if(typeof window.npRoadPreview49217==='function')window.npRoadPreview49217($value,$reason);else setRoadLimit($value);",null)
-                if(::carrot.isInitialized && cameraLive && isSameCarrot(carrot.url.orEmpty()))carrot.evaluateJavascript("window.__np49215OsmLimit={allowed:$allowed,value:$value,at:performance.now(),lookup:$diag};",null)
-            }'''
-        new=r'''    private fun npRoadValue49238(diag: org.json.JSONObject): String =
-                if(!diag.isNull("value")) diag.optInt("value").takeIf{it in 5..140}?.toString() ?: "null" else "null"
-            private fun npRenderMapRoad49238(fix: android.location.Location?) {
-                if(!npRoadForeground49217 || !mapReady || !::map.isInitialized)return
-                val diag=npRoadStatus49217(fix)
-                val value=npRoadValue49238(diag)
-                val reason=org.json.JSONObject.quote(diag.optString("reason"))
-                map.evaluateJavascript("if(typeof window.npRoadPreview49217==='function')window.npRoadPreview49217($value,$reason);else if(typeof setRoadLimit==='function')setRoadLimit($value);",null)
-            }
-            private fun npPublishOsmLimit49215(fix: android.location.Location) {
-                val allowed=roadConsentGranted() && npRoadForeground49217
-                if(allowed) TaiwanRoadSpeedCache.refreshIfNeeded(this,fix) {
-                    runOnUiThread { if(!isDestroyed && !isFinishing && npRoadForeground49217) lastPosition?.let{npPublishOsmLimit49215(it)} }
-                }
-                npRenderMapRoad49238(fix)
-                if(::carrot.isInitialized && cameraLive && isSameCarrot(carrot.url.orEmpty())) {
-                    val c4Allowed=allowed && TaiwanDashState.enabled(this)
-                    val diag=TaiwanRoadSpeedCache.diagnostics(fix,roadConsentGranted() && TaiwanDashState.enabled(this),npRoadForeground49217)
-                    val value=if(c4Allowed)npRoadValue49238(diag) else "null"
-                    carrot.evaluateJavascript("window.__np49215OsmLimit={allowed:$c4Allowed,value:$value,at:performance.now(),lookup:$diag};",null)
-                }
-            }
-            // Keep the existing map speed circle refreshed independently of C4, the layout and idle chrome.
-            // The cache itself rejects stale/poor GPS, ambiguous roads and untagged limits.
-            private val npMapRoadHandler49238=android.os.Handler(android.os.Looper.getMainLooper())
-            private val npMapRoadTick49238=object:Runnable { override fun run(){
-                if(isDestroyed || isFinishing || !npRoadForeground49217)return
-                if(::map.isInitialized && mapReady){
-                    val fix=lastPosition
-                    if(roadConsentGranted() && fix!=null)TaiwanRoadSpeedCache.refreshIfNeeded(this@TaiwanDashActivity,fix){
-                        runOnUiThread {if(!isDestroyed && !isFinishing && npRoadForeground49217)npRenderMapRoad49238(lastPosition)}
-                    }
-                    npRenderMapRoad49238(fix)
-                }
-                npMapRoadHandler49238.postDelayed(this,2000L)
-            }}
-            private fun npStartMapRoad49238(){
-                npMapRoadHandler49238.removeCallbacks(npMapRoadTick49238)
-                npMapRoadHandler49238.post(npMapRoadTick49238)
-            }'''
-        # map is declared as a lateinit WebView in the reviewed source generator.
-        # No new dependency on map initialization syntax: mapReady is the existing readiness gate.
-        new=new.replace(' || !::map.isInitialized','').replace('::map.isInitialized && mapReady','mapReady')
-        once(old,new)
-        once('本機速限已關閉或儀表板未啟用','本機離線速限已關閉（可在此重新啟用）')
-        # Keep screen on only while the activity is in the foreground. No wake lock or system setting change.
-        once('super.onResume()','super.onResume()\n        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)\n        npStartMapRoad49238()')
-        once('super.onPause()','npMapRoadHandler49238.removeCallbacks(npMapRoadTick49238)\n        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)\n        super.onPause()')
-        s=s.replace('NaviPilot Taiwan 4.9.23.7 | 全部診斷 Log','NaviPilot Taiwan 4.9.23.8 | 全部診斷 Log')
-        p.write_text(s,encoding='utf-8')
-        # Preserve the existing HTML limit circle; no second overlay and no new guessed values.
-        mapfile=root/'assets/tw_dashboard_map.html'; h=mapfile.read_text(encoding='utf-8')
-        assert 'limitCircle' in h and 'function setRoadLimit(' in h and 'window.npRoadPreview49217' in h
-        # Existing explicit circle and label remain visible during auto-clean mode.
-        for key in ('npObserveTouch49234(ev)','npSplitHandle?.visibility','npDirKey49234("np_split_reversed")','npRoadUpdateDialog49231()','npConfirmExit()'):
-            assert key in s,key
-        assert 'val allowed=roadConsentGranted() && TaiwanDashState.enabled(this) && npRoadForeground49217' not in s
-        assert 'val c4Allowed=allowed && TaiwanDashState.enabled(this)' in s
-        g=Path('app/build.gradle.kts'); t=g.read_text(encoding='utf-8'); old='versionName = "4.9.23.7-free-split-drag"'; assert t.count(old)==1
-        t=t.replace(old,'versionName = "4.9.23.8-map-speed-keep-awake"',1); t,n=re.subn(r'versionCode = (\d+)',lambda m:'versionCode = '+str(int(m.group(1))+1),t,count=1);assert n==1;g.write_text(t,encoding='utf-8')
-        for f in (Path('app/src/debug/AndroidManifest.xml'),root/'res/values/strings.xml'):
-            t=f.read_text(encoding='utf-8');assert 'NaviPilot 4.9.23.7' in t;f.write_text(t.replace('NaviPilot 4.9.23.7','NaviPilot 4.9.23.8'),encoding='utf-8');ET.parse(f)
-        l=base/'TaiwanDriveLogger4995.kt';t=l.read_text(encoding='utf-8');l.write_text(t.replace('NaviPilot Taiwan v4.9.23.7 read-only drive diagnostics','NaviPilot Taiwan v4.9.23.8 read-only drive diagnostics'),encoding='utf-8')
-        print('PASS: independent foreground map limit, fresh offline candidates, existing C4 monitoring gate, foreground KEEP_SCREEN_ON, existing split and idle chrome retained')
-        NP49238_PATCH
-        python3 -m py_compile /tmp/np49238_patch.py
-        python3 /tmp/np49238_patch.py
+        file=$(mktemp)
+        base64 -d <<'NP_PACKED_REPLAY' | gzip -dc > "$file"
+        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
+        pluexk+Lc9rmt/8FZhe6xaccAAA=
+        NP_PACKED_REPLAY
+        printf "%s  %s\n" "07641c7ab1eb5907c8144b86b25ed6e96bac1f8a4b8f2e965f95bbc52b1c719a" "$file" | sha256sum -c -
+        bash -n "$file"
+        bash --noprofile --norc -e -o pipefail "$file"
+        rm -f "$file"
     - name: Apply v4.9.23.9 phone-only map freshness and adaptive AI
       shell: bash
       run: |
@@ -4679,265 +4055,105 @@ jobs:
       shell: bash
       run: |
         set -euo pipefail
-        cat > /tmp/np_route_preview20.js <<'NP_ROUTE20_EOF'
-        /* NaviPilot 4.9.23.20: read-only maneuver preview. No vehicle-control calls. */
-        (function(root){
-        'use strict';
-        const R=111195,rad=Math.PI/180,finite=Number.isFinite;
-        const modDiff=(a,b)=>Math.abs(((a-b+540)%360)-180);
-        function segments(points){
-         let out=[],along=0;
-         if(!Array.isArray(points)||points.length>100000)return out;
-         for(let i=1;i<points.length;i++){
-          const a=points[i-1],b=points[i];
-          if(!Array.isArray(a)||!Array.isArray(b)||![a[0],a[1],b[0],b[1]].every(finite))return [];
-          const dx=(b[0]-a[0])*R*Math.cos((a[1]+b[1])*.5*rad),dy=(b[1]-a[1])*R,len=Math.hypot(dx,dy);
-          if(len>=.05){out.push({a,dx,dy,len,along,course:(Math.atan2(dx,dy)/rad+360)%360});along+=len;}
-         }
-         return out;
-        }
-        function match(ss,lat,lon,accuracy,course){
-         if(![lat,lon,accuracy].every(finite)||accuracy<0||accuracy>15)return null;
-         const radius=Math.min(25,Math.max(9,accuracy+8)),hits=[];
-         for(const s of ss){
-          if(finite(course)&&modDiff(course,s.course)>40)continue;
-          const x=(lon-s.a[0])*R*Math.cos(lat*rad),y=(lat-s.a[1])*R;
-          const t=Math.max(0,Math.min(1,(x*s.dx+y*s.dy)/(s.len*s.len))),off=Math.hypot(x-t*s.dx,y-t*s.dy);
-          if(off<=radius)hits.push({off,along:s.along+t*s.len});
-         }
-         hits.sort((a,b)=>a.off-b.off);
-         const best=hits[0];
-         if(!best||hits.some(h=>Math.abs(h.along-best.along)>40&&h.off<=best.off+Math.max(6,accuracy)))return null;
-         return best;
-        }
-        const types={'turn':'轉向','fork':'分岔','merge':'匯入車流','roundabout':'進入圓環','end of road':'路口轉向','continue':'沿路行駛','on ramp':'進入匝道','off ramp':'駛出匝道','roundabout turn':'圓環轉向','rotary':'進入圓環','exit roundabout':'駛出圓環','exit rotary':'駛出圓環'};
-        const dirs={'left':['←','左轉'],'right':['→','右轉'],'slight left':['↖','偏左'],'slight right':['↗','偏右'],'sharp left':['↶','急左轉'],'sharp right':['↷','急右轉'],'straight':['↑','直行'],'uturn':['↶','迴轉']};
-        function makeTurns(ss,rows){
-         let out=[];
-         if(!Array.isArray(rows)||rows.length>1500)return out;
-         for(const row of rows){
-          if(!Array.isArray(row)||!Object.hasOwnProperty.call(types,row[2]))continue;
-          if(row[2]==='continue'&&row[3]==='straight')continue;
-          const p=match(ss,Number(row[0]),Number(row[1]),3,null);
-          if(!p)return []; // Do not skip an uncertain upcoming maneuver and announce a later one.
-          out.push({along:p.along,type:row[2],modifier:String(row[3]),name:String(row[4]||'').trim().slice(0,65)});
-         }
-         return out.sort((a,b)=>a.along-b.along);
-        }
-        function selectTurn(turns,along){return turns.find(t=>t.along-along>=4&&t.along-along<=500)||null;}
-        const api={segments,match,makeTurns,selectTurn};
-        if(typeof module!=='undefined'&&module.exports){module.exports=api;return;}
-        if(typeof setRoute!=='function'||typeof setRouteTurns46!=='function'||!Array.isArray(routePoints))return;
-        let seg=[],turns=[],fix=null,previous=null,accepted=null;
-        const card=document.createElement('div');card.id='npRoutePreview20';card.setAttribute('aria-label','前方導航路線提示');
-        const top=document.createElement('div'),sub=document.createElement('div');top.className='npRouteTop20';sub.className='npRouteSub20';card.append(top,sub);document.body.appendChild(card);
-        function hide(){card.style.display='none';}
-        function clear(){fix=null;previous=null;accepted=null;hide();}
-        function refresh(){
-         if(!fix||performance.now()-fix.received+fix.age>4500){clear();return;}
-         if(!accepted||!turns.length){hide();return;}
-         const t=selectTurn(turns,accepted.along);if(!t){hide();return;}
-         const distance=t.along-accepted.along,dir=Object.hasOwnProperty.call(dirs,t.modifier)?dirs[t.modifier]:['◇',''];
-         const rounded=Math.max(10,Math.round(distance/10)*10);
-         const label=types[t.type];
-         top.textContent=dir[0]+'  '+rounded+' m  '+label+(dir[1]&&dir[1]!==label?' · '+dir[1]:'');
-         const attention=distance<=180?(t.type==='merge'||t.type==='on ramp'?'留意匯入車流':'留意路況，準備減速'):'路線預覽';
-         sub.textContent=(t.name?t.name+' · ':'')+attention+'（僅提示）';
-         card.style.display='block';
-        }
-        const oldRoute=setRoute;
-        setRoute=function(data){oldRoute(data);seg=segments(routePoints);turns=[];clear();};
-        const oldTurns=setRouteTurns46;
-        setRouteTurns46=function(data){
-         // Preserve the earlier voice feature's type set; new maneuver types are visual only.
-         oldTurns(Array.isArray(data)?data.filter(t=>Array.isArray(t)&&['turn','fork','merge','roundabout','end of road','continue'].includes(t[2])):[]);
-         turns=makeTurns(seg,data);clear();
-        };
-        root.npRoutePreviewFix20=function(data){
-         if(!data||![data.lat,data.lon,data.acc,data.course,data.speed,data.age,data.id].every(finite)||data.age<0||data.age>4500||data.speed<2.5||data.acc>15){clear();return;}
-         if(fix&&data.id===fix.id){refresh();return;}
-         const snap=match(seg,data.lat,data.lon,data.acc,data.course);
-         if(!snap){clear();return;}
-         const old=previous;
-         fix={...data,received:performance.now()};
-         previous={id:data.id,along:snap.along};
-         // Independent successive GPS samples; reject route jumps and backward movements.
-         if(!old||data.id<=old.id||data.id-old.id>4500||snap.along<old.along-9||snap.along-old.along>Math.max(25,data.speed*(data.id-old.id)/1000+22)){accepted=null;hide();return;}
-         accepted=snap;refresh();
-        };
-        setInterval(refresh,500);
-        })(typeof window==='undefined'?globalThis:window);
-        NP_ROUTE20_EOF
-        cat > /tmp/np_route_preview20.css <<'NP_ROUTE20_EOF'
-        #npRoutePreview20{display:none;position:absolute;left:50%;top:48px;transform:translateX(-50%);z-index:44;max-width:calc(100% - 30px);width:max-content;box-sizing:border-box;background:#092039eb;color:#f1f8ff;border:1px solid #60b3d2;border-radius:9px;padding:6px 10px;box-shadow:0 2px 10px #0005;pointer-events:none;line-height:1.25}
-        .npRouteTop20{font-weight:750;font-size:clamp(12px,2.5vw,19px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-        .npRouteSub20{color:#bae3ee;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:3px}
-        NP_ROUTE20_EOF
-        cat > /tmp/np_route_native20.kt <<'NP_ROUTE20_EOF'
-            private fun npPreviewFix20(fix: android.location.Location?) {
-                if(!mapReady)return
-                val age=fix?.let{(android.os.SystemClock.elapsedRealtimeNanos()-it.elapsedRealtimeNanos)/1000000L} ?: -1L
-                val payload=if(fix!=null && fix.hasAccuracy() && fix.accuracy in 0f..15f &&
-                    fix.hasSpeed() && fix.speed.isFinite() && fix.speed>=2.5f && fix.hasBearing() && fix.bearing in 0f..360f &&
-                    age in 0L..4500L && fix.latitude.isFinite() && fix.longitude.isFinite()) {
-                    org.json.JSONObject().put("lat",fix.latitude).put("lon",fix.longitude)
-                        .put("acc",fix.accuracy.toDouble()).put("course",fix.bearing.toDouble())
-                        .put("speed",fix.speed.toDouble()).put("age",age).put("id",fix.elapsedRealtimeNanos/1000000L).toString()
-                } else "null"
-                map.evaluateJavascript("if(typeof window.npRoutePreviewFix20==='function')window.npRoutePreviewFix20($payload);",null)
-            }
-            private fun npAppleHost20(host:String):Boolean {
-                val h=host.lowercase(java.util.Locale.ROOT)
-                return h=="maps.apple.com" || h=="maps.apple" || h.endsWith(".maps.apple")
-            }
-            private fun npAppleUri20(raw:String):java.net.URI? {
-                val u=runCatching{java.net.URI(raw)}.getOrNull() ?: return null
-                return u.takeIf{it.scheme.equals("https",true) && npAppleHost20(it.host.orEmpty()) &&
-                    it.userInfo==null && (it.port==-1 || it.port==443)}
-            }
-            private fun npAppleDestination20(uri:java.net.URI):Pair<Pair<Double,Double>?,String?> {
-                val u=android.net.Uri.parse(uri.toString())
-                fun q(k:String)=runCatching{u.getQueryParameter(k)?.trim()?.takeIf{it.isNotBlank()}}.getOrNull()
-                val path=(u.path ?: "").trimEnd('/')
-                val place=path=="/place"
-                val explicit=q("destination") ?: q("daddr") ?: (if(place)q("coordinate") else null)
-                val pair=explicit?.let{Regex("""^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$""").matchEntire(it)}
-                val point=pair?.let{val a=it.groupValues[1].toDoubleOrNull();val b=it.groupValues[2].toDoubleOrNull()
-                    if(a!=null && b!=null)validPoint(a,b) else null}
-                // ll/center/saddr are not destination coordinates. Never turn a map viewport into a destination.
-                val name=(if(pair==null)explicit else null) ?: q("address") ?: q("name") ?: q("q")
-                return Pair(point,name?.take(110))
-            }
-            private fun npExpandApple20(initial:java.net.URI):java.net.URI {
-                var u=initial
-                repeat(5) {
-                    val parsed=npAppleDestination20(u)
-                    if(parsed.first!=null || parsed.second!=null)return u
-                    val connection=(u.toURL().openConnection() as javax.net.ssl.HttpsURLConnection)
-                    try {
-                        connection.instanceFollowRedirects=false
-                        connection.connectTimeout=5000
-                        connection.readTimeout=5000
-                        connection.requestMethod="GET"
-                        val code=connection.responseCode
-                        if(code !in 300..399)return u
-                        val next=connection.getHeaderField("Location") ?: return u
-                        u=npAppleUri20(u.resolve(next).toString()) ?: throw IllegalArgumentException("unsupported redirect")
-                    } finally { connection.disconnect() }
-                }
-                return u
-            }
-            private fun npHandleAppleShare20(raw:String,generation:Int):Boolean {
-                val uri=Regex("""https?://[^\s<>"]+""",RegexOption.IGNORE_CASE).findAll(raw)
-                    .mapNotNull{runCatching{java.net.URI(it.value.trimEnd('.',',',')'))}.getOrNull()}
-                    .firstOrNull{npAppleHost20(it.host.orEmpty())} ?: return false
-                val checked=npAppleUri20(uri.toString())
-                if(checked==null){showShareFailure("Apple 地圖連結格式不支援");return true}
-                thread(name="navi-apple-share20") {
-                    val final=runCatching{npExpandApple20(checked)}.getOrNull()
-                    val result=final?.let{npAppleDestination20(it)}
-                    runOnUiThread {
-                        if(isFinishing || isDestroyed || generation!=shareGeneration491)return@runOnUiThread
-                        val point=result?.first
-                        val name=result?.second
-                        if(point!=null){
-                            AlertDialog.Builder(this).setTitle("確認 Apple 地圖目的地")
-                                .setMessage((name?.let{"$it\n"} ?: "")+"確認規劃至此位置？目前定位與目的地會交給既有導航服務 OSRM。")
-                                .setPositiveButton("規劃路線"){_,_->if(generation==shareGeneration491)startImportedRoute49(point)}
-                                .setNegativeButton("取消",null).show()
-                        } else if(!name.isNullOrBlank())offerSystemPlaceLookup(name)
-                        else showShareFailure("Apple 地圖連結未提供可確認的目的地，請分享地點連結或輸入地址")
-                    }
-                }
-                return true
-            }
-        NP_ROUTE20_EOF
-        cat > /tmp/np_route_patch20.py <<'NP_ROUTE20_EOF'
-        from pathlib import Path
-        from xml.etree import ElementTree as ET
-        root=Path('app/src/main')
-        p=root/'java/com/jixiexiaoge/drivingassist/TaiwanDashActivity.kt'
-        s=p.read_text(encoding='utf-8')
-        def once(a,b):
-            global s
-            assert s.count(a)==1,(a[:120],s.count(a))
-            s=s.replace(a,b,1)
-        marker='    private fun npRenderMapRoad49238(fix: android.location.Location?) {'
-        once(marker,Path('/tmp/np_route_native20.kt').read_text(encoding='utf-8')+'\n'+marker+'\n        npPreviewFix20(if(npRoadForeground49217)npCurrentFix12() else null)')
-        # Ensure the UI clears on background, independent of the road-limit refresh loop.
-        once('npCarPause12()\n        npRenderHudRoad492310(null)', 'npCarPause12()\n        npPreviewFix20(null)\n        npRenderHudRoad492310(null)')
-        once('val generation491=shareGeneration491\n', 'val generation491=shareGeneration491\n        if(npHandleAppleShare20(raw,generation491))return\n')
-        once('!googleHost(host)) return','!(googleHost(host) || npAppleHost20(host))) return')
-        once('if(type !in setOf("turn","fork","merge","roundabout","end of road","continue"))continue',
-             'if(type !in setOf("turn","fork","merge","roundabout","end of road","continue","on ramp","off ramp","roundabout turn","rotary","exit roundabout","exit rotary"))continue')
-        once('.put(type).put(maneuver.optString("modifier")))', '.put(type).put(maneuver.optString("modifier")).put(steps.optJSONObject(si)?.optString("name").orEmpty()))')
-        s=s.replace('Google Maps 目的地已辨識','地圖分享目的地已辨識').replace('Google Maps 目的地已收到','地圖分享目的地已收到').replace('Google Maps 目的地已保留','地圖分享目的地已保留').replace('Google 分享已收到','地圖分享已收到').replace('已收到 Google Maps 分享，但連結沒有精確座標','已收到地圖分享，但連結沒有精確座標')
-        p.write_text(s,encoding='utf-8')
-        manifest=Path('app/src/debug/AndroidManifest.xml')
-        m=manifest.read_text(encoding='utf-8')
-        needle='<data android:scheme="https" android:host="maps.app.goo.gl" />'
-        assert m.count(needle)==1
-        # Add separate filters; keep the existing Google and SEND intent behavior.
-        end=m.index('</intent-filter>',m.index(needle))+len('</intent-filter>')
-        filters=''.join('''
-                    <intent-filter>
-                        <action android:name="android.intent.action.VIEW" />
-                        <category android:name="android.intent.category.DEFAULT" />
-                        <category android:name="android.intent.category.BROWSABLE" />
-                        <data android:scheme="https" android:host="'''+host+'''" />
-                    </intent-filter>''' for host in ['maps.apple.com','maps.apple'])
-        m=m[:end]+filters+m[end:]
-        ET.fromstring(m)
-        manifest.write_text(m,encoding='utf-8')
-        hfile=root/'assets/tw_dashboard_map.html'
-        h=hfile.read_text(encoding='utf-8')
-        for key in ('function setRouteTurns46(', 'routePoints', 'setRoute=', '</body>','</head>'):
-            assert key in h,key
-        assert h.count('</body>')==1 and h.count('</head>')==1
-        js=Path('/tmp/np_route_preview20.js').read_text(encoding='utf-8')
-        css=Path('/tmp/np_route_preview20.css').read_text(encoding='utf-8')
-        assert '</script' not in js.lower()
-        h=h.replace('</head>','<style>'+css+'</style>\n</head>',1)
-        h=h.replace('</body>','<script>'+js+'</script>\n</body>',1)
-        hfile.write_text(h,encoding='utf-8')
-        print('PASS: route preview / Apple share source anchors, manifest, read-only GPS bridge, no C4 parameter writes')
-        NP_ROUTE20_EOF
-        cat > /tmp/np_route_preview_test20.js <<'NP_ROUTE20_EOF'
-        const assert=require('node:assert/strict'),p=require('./np_route_preview20.js');
-        const x=120,y=23,step=1/111195;
-        const s=p.segments([[x,y],[x,y+100*step],[x+.002,y+100*step]]);
-        assert(p.match(s,y+30*step,x,3,0));
-        assert.equal(p.match(s,y+30*step,x,3,180),null);
-        assert.equal(p.match(s,y+30*step,x,25,0),null);
-        assert.equal(p.match(s,y+30*step,x+.01,3,0),null);
-        const turns=p.makeTurns(s,[[y+100*step,x,'off ramp','right','交流道']]);
-        assert.equal(turns.length,1);assert.equal(p.selectTurn(turns,30).name,'交流道');
-        assert.equal(p.selectTurn(turns,110),null);
-        const loop=p.segments([[x,y],[x,y+.003],[x+.00004,y+.003],[x+.00004,y],[x,y],[x,y+.003]]);
-        assert.equal(p.match(loop,y+.001,x,5,0),null);
-        assert.equal(p.makeTurns(loop,[[y+.001,x,'turn','right','ambiguous']]).length,0);
-        console.log('PASS: route distance, ramp label, opposite direction, off-route, poor GPS, loop ambiguity, passed maneuver');
-        const fs=require('node:fs'),vm=require('node:vm');
-        let clock=0,tick,card;
-        const el=()=>({style:{},children:[],setAttribute(){},append(...v){this.children.push(...v)}});
-        const context={routePoints:[],setRoute(v){context.routePoints=v;},setRouteTurns46(){},document:{createElement:el,body:{appendChild(v){card=v}}},performance:{now:()=>clock},setInterval(fn){tick=fn}};
-        context.window=context;
-        vm.createContext(context);vm.runInContext(fs.readFileSync(require.resolve('./np_route_preview20.js'),'utf8'),context);
-        context.setRoute([[x,y],[x,y+300*step],[x+.002,y+300*step]]);
-        context.setRouteTurns46([[y+300*step,x,'off ramp','right','測試道路']]);
-        const fix=(id,n,overrides={})=>({lat:y+n*step,lon:x,acc:3,course:0,speed:10,age:100,id,...overrides});
-        context.npRoutePreviewFix20(fix(1000,25));assert.equal(card.style.display,'none');
-        clock+=1500;context.npRoutePreviewFix20(fix(2500,40));assert.equal(card.style.display,'block');assert.match(card.children[0].textContent,/260 m.*駛出匝道/);
-        clock+=4501;tick();assert.equal(card.style.display,'none');
-        context.npRoutePreviewFix20(fix(9000,60));clock+=1500;context.npRoutePreviewFix20(fix(10500,75));assert.equal(card.style.display,'block');
-        context.npRoutePreviewFix20(fix(11000,80,{course:180}));assert.equal(card.style.display,'none');
-        context.setRoute([]);assert.equal(card.style.display,'none');
-        console.log('PASS: two fresh fixes, display, stale expiry, wrong course, cancellation');
-        NP_ROUTE20_EOF
-        node --check /tmp/np_route_preview20.js
-        node /tmp/np_route_preview_test20.js
-        python3 -m py_compile /tmp/np_route_patch20.py
-        python3 /tmp/np_route_patch20.py
+        file=$(mktemp)
+        base64 -d <<'NP_PACKED_REPLAY' | gzip -dc > "$file"
+        H4sIAAAAAAACA61ce3PcxpH/n58CWicCoMVid/lQrF2CPD0oWylZ1FFyclU0T4VdzHIhYgEYwJLLLFll52HLiX3y5eGcY+eSSxwn
+        l1xilx3HPkVOqu6j3IkU/Ze/wv16ZvDYByk5FTqlBWZ6enp6un/d80BiligV1g+U0A1Zx3a9mbadKEtKNemFVT+8FQX9hN0KI7bt
+        sp3Zmnk7VhYX1WvXb62tPntzZbZ2a2X1sjpTPaNcs7fd664XJMq8ec6cnTNnaw0lYrZTCXxvV+nZPutvs0iRrEzlWqBss67b9lil
+        HfhJFHhK2/a82FTOVGe0Tt9vJ27ga1EQJPpwRu3HTImTyG0nanMGDeJEWbPq+Du3YES2Yz1jJ13z+pVq/cma0XF9N2HWtX6vxSLT
+        jS/z97RZL3AuuZ2OpdlGS7eWeEO7FWuaZlda5YX5mv7lubM1vQJOenMmFUSJ2WaP+UmshYGLH8ikeFAe9GOtbxi2F/ibVq05o7gd
+        7dT5KLJ30TH/TRvs7YkH02P+ZtJdqtfoT49Y0o984oPGnSDSiKtr1Zvu4gh90y2XqVNFjMK2RO26W6lvGK3sbQNcpshgo/uxohYV
+        rdvrNUi/TjzoqYWnDZNhpnY1oUY9lXCdsxa9OwNLI/oKNdfPrJ3hWmwH0CLxKhMb/Yy5cAZToxvOLlHXiZqK1wyMSExYdzcMEs0Z
+        gESXgqNuyTJrC/oQKjHDftzVhrbBSaid0LTRDvpRzBqamL3E9mcllyp6LNP80STu601OXrbQsrk/o+B/RX3v59Pbs5N2V4tjw7MT
+        A20Mu93uR3Z7V3ZFqie1ro/Xj2lrby+tWKzlz0v1hVSNft/zMFShRwjr9mOhi57ra7MLhni2B9q5rIvyk7pudN0ktvgckJGI5rES
+        dJSY2yIJJ0TQpMCnT0tLlwVGbMqaJdg4+Zzr91k+p5hSjKsSmxNziiGLicQ84pmT8InMGydWJnfNyIZTN7TBmdh0BuVd+sHsaNyc
+        z/B/dYwqgCMWLGFQSTi9sSseMqsA3aIltKWTJqRhoFgYRAMy8ZlOBO99aojZ5rRxECWadHfbRJtKi/7Vs2losTixiBQjly5MRXt7
+        snmPad0CUnRFXxWiEY+k0tOnuyYXkxfjqZyp5Gw2lbo+ZgfyjdqQPUpt7oYstoYqVakN9ejTVw5e/1fVUDHzW3g/uPPSwQc/xHuP
+        RZuMCl597+A7vzr683cPP3oRxQBt37FbMHHUffbCB6g7ePsHD7//PuqY75DRRIHtEOeP3zu4+8uMf2oUqDn84K+oPPqPVz/79Vuo
+        gYdEdi/M+b36089e/AFVdDpZza/fOnj5XlaTS6HIcQghst6iILGj3SkiDlx4xsgYBOcxgrR1sXI/RXnHjUiDHuuAwbr6vy+9joYH
+        H7+L3tUN9O1udmXF96ni7oeyIvaoRsnbvUHVL95F00J1ofmPZf3dD3l9147CQus/ofbwhV/lHQuCQvuPJUUuQRLZeTUp6uFbf8RE
+        UF1faDLlfPTXP/JG+80ikG2xm6CKCcyiYGcsUk2NUJxsb49+sui0MC02SdQKdoQN7WTQM8mQostq6zZrJ2bXjld3/OtRELIo2TUp
+        zGvcxEm+9dkNfQSNwE0UW5aVW+Tp01Q4xwszDU1BsdDKkFzEf84MgFZ8BXgZcwZ5YIovp8JCmFOqVeVSoPhIZuItN1RsX4F2Ibvt
+        4ilsB8C2zTylseFStu8HRKPYChAShYHPTLAuxDAOU6HAC4OG3xDDNADTbsdlUeMG8ht/UxMD1Q3f7rFi2fzG3p6q6iZKeppuwhTb
+        DGh7dkFP0S6frzHMk3glwWok8MXMwxyRxWjUOBZ4qg8lL15mIrI4WmItSbir8H+XrPnTp0dKFi2ymr09jm0pmNmhaw3T7Mngs2Nk
+        Rmrk3cOIMRGkGNgWdNL32ClMNmCAoXvmqDygodRkgxCjg+2NvlvoqSnERuc5r5gla5TGErd02Ore3lgtF2f+7BjRhF2D8rrI56TB
+        NGfIuTA+SgO5tuih4w4s0oLB890AMZ6/IQywMGGOJdBfKKhtR47lBO0+achsI2lO2IrH6E1THXdb1ZtEYrqOpfohF/Z6mpCrogqD
+        OJ/ALlqo01Q7cu2KZ7eYR9j0ymuHb/z3wfv/cnTnt0D0hx//5PDu6w/fuQeuabQJwpO7N+J+6xECgofZ9uw4vgajzcS8GYQkIppP
+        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
+        CYErx26yZ+THEvw/1yvzql5CAAA=
+        NP_PACKED_REPLAY
+        printf "%s  %s\n" "b9591f7724ca0c6278d5c9a99d6dba1d68bfa207ca36a61a2482b6c21f24c024" "$file" | sha256sum -c -
+        bash -n "$file"
+        bash --noprofile --norc -e -o pipefail "$file"
+        rm -f "$file"
     - name: Apply v4.9.23.21 original Carrot read-only health diagnostics
       shell: bash
       run: |
