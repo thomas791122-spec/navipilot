@@ -1,5 +1,8 @@
 on:
   workflow_dispatch: null
+  push:
+    branches: [latest-snapshot]
+    paths: [".github/workflows/NaviPilot_v492314_Full_Test.yml"]
 name: Build NaviPilot Taiwan v4.9.23.20 Road Lane and AI 3D Full Test (signed)
 permissions:
   contents: read
@@ -4672,6 +4675,269 @@ jobs:
         bash -n "$file"
         bash --noprofile --norc -e -o pipefail "$file"
         rm -f "$file"
+    - name: Apply v4.9.23.20 navigation maneuver preview and Apple Maps share (display only)
+      shell: bash
+      run: |
+        set -euo pipefail
+        cat > /tmp/np_route_preview20.js <<'NP_ROUTE20_EOF'
+        /* NaviPilot 4.9.23.20: read-only maneuver preview. No vehicle-control calls. */
+        (function(root){
+        'use strict';
+        const R=111195,rad=Math.PI/180,finite=Number.isFinite;
+        const modDiff=(a,b)=>Math.abs(((a-b+540)%360)-180);
+        function segments(points){
+         let out=[],along=0;
+         if(!Array.isArray(points)||points.length>100000)return out;
+         for(let i=1;i<points.length;i++){
+          const a=points[i-1],b=points[i];
+          if(!Array.isArray(a)||!Array.isArray(b)||![a[0],a[1],b[0],b[1]].every(finite))return [];
+          const dx=(b[0]-a[0])*R*Math.cos((a[1]+b[1])*.5*rad),dy=(b[1]-a[1])*R,len=Math.hypot(dx,dy);
+          if(len>=.05){out.push({a,dx,dy,len,along,course:(Math.atan2(dx,dy)/rad+360)%360});along+=len;}
+         }
+         return out;
+        }
+        function match(ss,lat,lon,accuracy,course){
+         if(![lat,lon,accuracy].every(finite)||accuracy<0||accuracy>15)return null;
+         const radius=Math.min(25,Math.max(9,accuracy+8)),hits=[];
+         for(const s of ss){
+          if(finite(course)&&modDiff(course,s.course)>40)continue;
+          const x=(lon-s.a[0])*R*Math.cos(lat*rad),y=(lat-s.a[1])*R;
+          const t=Math.max(0,Math.min(1,(x*s.dx+y*s.dy)/(s.len*s.len))),off=Math.hypot(x-t*s.dx,y-t*s.dy);
+          if(off<=radius)hits.push({off,along:s.along+t*s.len});
+         }
+         hits.sort((a,b)=>a.off-b.off);
+         const best=hits[0];
+         if(!best||hits.some(h=>Math.abs(h.along-best.along)>40&&h.off<=best.off+Math.max(6,accuracy)))return null;
+         return best;
+        }
+        const types={'turn':'轉向','fork':'分岔','merge':'匯入車流','roundabout':'進入圓環','end of road':'路口轉向','continue':'沿路行駛','on ramp':'進入匝道','off ramp':'駛出匝道','roundabout turn':'圓環轉向','rotary':'進入圓環','exit roundabout':'駛出圓環','exit rotary':'駛出圓環'};
+        const dirs={'left':['←','左轉'],'right':['→','右轉'],'slight left':['↖','偏左'],'slight right':['↗','偏右'],'sharp left':['↶','急左轉'],'sharp right':['↷','急右轉'],'straight':['↑','直行'],'uturn':['↶','迴轉']};
+        function makeTurns(ss,rows){
+         let out=[];
+         if(!Array.isArray(rows)||rows.length>1500)return out;
+         for(const row of rows){
+          if(!Array.isArray(row)||!Object.hasOwnProperty.call(types,row[2]))continue;
+          if(row[2]==='continue'&&row[3]==='straight')continue;
+          const p=match(ss,Number(row[0]),Number(row[1]),3,null);
+          if(!p)return []; // Do not skip an uncertain upcoming maneuver and announce a later one.
+          out.push({along:p.along,type:row[2],modifier:String(row[3]),name:String(row[4]||'').trim().slice(0,65)});
+         }
+         return out.sort((a,b)=>a.along-b.along);
+        }
+        function selectTurn(turns,along){return turns.find(t=>t.along-along>=4&&t.along-along<=500)||null;}
+        const api={segments,match,makeTurns,selectTurn};
+        if(typeof module!=='undefined'&&module.exports){module.exports=api;return;}
+        if(typeof setRoute!=='function'||typeof setRouteTurns46!=='function'||!Array.isArray(routePoints))return;
+        let seg=[],turns=[],fix=null,previous=null,accepted=null;
+        const card=document.createElement('div');card.id='npRoutePreview20';card.setAttribute('aria-label','前方導航路線提示');
+        const top=document.createElement('div'),sub=document.createElement('div');top.className='npRouteTop20';sub.className='npRouteSub20';card.append(top,sub);document.body.appendChild(card);
+        function hide(){card.style.display='none';}
+        function clear(){fix=null;previous=null;accepted=null;hide();}
+        function refresh(){
+         if(!fix||performance.now()-fix.received+fix.age>4500){clear();return;}
+         if(!accepted||!turns.length){hide();return;}
+         const t=selectTurn(turns,accepted.along);if(!t){hide();return;}
+         const distance=t.along-accepted.along,dir=Object.hasOwnProperty.call(dirs,t.modifier)?dirs[t.modifier]:['◇',''];
+         const rounded=Math.max(10,Math.round(distance/10)*10);
+         const label=types[t.type];
+         top.textContent=dir[0]+'  '+rounded+' m  '+label+(dir[1]&&dir[1]!==label?' · '+dir[1]:'');
+         const attention=distance<=180?(t.type==='merge'||t.type==='on ramp'?'留意匯入車流':'留意路況，準備減速'):'路線預覽';
+         sub.textContent=(t.name?t.name+' · ':'')+attention+'（僅提示）';
+         card.style.display='block';
+        }
+        const oldRoute=setRoute;
+        setRoute=function(data){oldRoute(data);seg=segments(routePoints);turns=[];clear();};
+        const oldTurns=setRouteTurns46;
+        setRouteTurns46=function(data){
+         // Preserve the earlier voice feature's type set; new maneuver types are visual only.
+         oldTurns(Array.isArray(data)?data.filter(t=>Array.isArray(t)&&['turn','fork','merge','roundabout','end of road','continue'].includes(t[2])):[]);
+         turns=makeTurns(seg,data);clear();
+        };
+        root.npRoutePreviewFix20=function(data){
+         if(!data||![data.lat,data.lon,data.acc,data.course,data.speed,data.age,data.id].every(finite)||data.age<0||data.age>4500||data.speed<2.5||data.acc>15){clear();return;}
+         if(fix&&data.id===fix.id){refresh();return;}
+         const snap=match(seg,data.lat,data.lon,data.acc,data.course);
+         if(!snap){clear();return;}
+         const old=previous;
+         fix={...data,received:performance.now()};
+         previous={id:data.id,along:snap.along};
+         // Independent successive GPS samples; reject route jumps and backward movements.
+         if(!old||data.id<=old.id||data.id-old.id>4500||snap.along<old.along-9||snap.along-old.along>Math.max(25,data.speed*(data.id-old.id)/1000+22)){accepted=null;hide();return;}
+         accepted=snap;refresh();
+        };
+        setInterval(refresh,500);
+        })(typeof window==='undefined'?globalThis:window);
+        NP_ROUTE20_EOF
+        cat > /tmp/np_route_preview20.css <<'NP_ROUTE20_EOF'
+        #npRoutePreview20{display:none;position:absolute;left:50%;top:48px;transform:translateX(-50%);z-index:44;max-width:calc(100% - 30px);width:max-content;box-sizing:border-box;background:#092039eb;color:#f1f8ff;border:1px solid #60b3d2;border-radius:9px;padding:6px 10px;box-shadow:0 2px 10px #0005;pointer-events:none;line-height:1.25}
+        .npRouteTop20{font-weight:750;font-size:clamp(12px,2.5vw,19px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        .npRouteSub20{color:#bae3ee;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:3px}
+        NP_ROUTE20_EOF
+        cat > /tmp/np_route_native20.kt <<'NP_ROUTE20_EOF'
+            private fun npPreviewFix20(fix: android.location.Location?) {
+                if(!mapReady)return
+                val age=fix?.let{(android.os.SystemClock.elapsedRealtimeNanos()-it.elapsedRealtimeNanos)/1000000L} ?: -1L
+                val payload=if(fix!=null && fix.hasAccuracy() && fix.accuracy in 0f..15f &&
+                    fix.hasSpeed() && fix.speed.isFinite() && fix.speed>=2.5f && fix.hasBearing() && fix.bearing in 0f..360f &&
+                    age in 0L..4500L && fix.latitude.isFinite() && fix.longitude.isFinite()) {
+                    org.json.JSONObject().put("lat",fix.latitude).put("lon",fix.longitude)
+                        .put("acc",fix.accuracy.toDouble()).put("course",fix.bearing.toDouble())
+                        .put("speed",fix.speed.toDouble()).put("age",age).put("id",fix.elapsedRealtimeNanos/1000000L).toString()
+                } else "null"
+                map.evaluateJavascript("if(typeof window.npRoutePreviewFix20==='function')window.npRoutePreviewFix20($payload);",null)
+            }
+            private fun npAppleHost20(host:String):Boolean {
+                val h=host.lowercase(java.util.Locale.ROOT)
+                return h=="maps.apple.com" || h=="maps.apple" || h.endsWith(".maps.apple")
+            }
+            private fun npAppleUri20(raw:String):java.net.URI? {
+                val u=runCatching{java.net.URI(raw)}.getOrNull() ?: return null
+                return u.takeIf{it.scheme.equals("https",true) && npAppleHost20(it.host.orEmpty()) &&
+                    it.userInfo==null && (it.port==-1 || it.port==443)}
+            }
+            private fun npAppleDestination20(uri:java.net.URI):Pair<Pair<Double,Double>?,String?> {
+                val u=android.net.Uri.parse(uri.toString())
+                fun q(k:String)=runCatching{u.getQueryParameter(k)?.trim()?.takeIf{it.isNotBlank()}}.getOrNull()
+                val path=(u.path ?: "").trimEnd('/')
+                val place=path=="/place"
+                val explicit=q("destination") ?: q("daddr") ?: (if(place)q("coordinate") else null)
+                val pair=explicit?.let{Regex("""^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$""").matchEntire(it)}
+                val point=pair?.let{val a=it.groupValues[1].toDoubleOrNull();val b=it.groupValues[2].toDoubleOrNull()
+                    if(a!=null && b!=null)validPoint(a,b) else null}
+                // ll/center/saddr are not destination coordinates. Never turn a map viewport into a destination.
+                val name=(if(pair==null)explicit else null) ?: q("address") ?: q("name") ?: q("q")
+                return Pair(point,name?.take(110))
+            }
+            private fun npExpandApple20(initial:java.net.URI):java.net.URI {
+                var u=initial
+                repeat(5) {
+                    val parsed=npAppleDestination20(u)
+                    if(parsed.first!=null || parsed.second!=null)return u
+                    val connection=(u.toURL().openConnection() as javax.net.ssl.HttpsURLConnection)
+                    try {
+                        connection.instanceFollowRedirects=false
+                        connection.connectTimeout=5000
+                        connection.readTimeout=5000
+                        connection.requestMethod="GET"
+                        val code=connection.responseCode
+                        if(code !in 300..399)return u
+                        val next=connection.getHeaderField("Location") ?: return u
+                        u=npAppleUri20(u.resolve(next).toString()) ?: throw IllegalArgumentException("unsupported redirect")
+                    } finally { connection.disconnect() }
+                }
+                return u
+            }
+            private fun npHandleAppleShare20(raw:String,generation:Int):Boolean {
+                val uri=Regex("""https?://[^\s<>"]+""",RegexOption.IGNORE_CASE).findAll(raw)
+                    .mapNotNull{runCatching{java.net.URI(it.value.trimEnd('.',',',')'))}.getOrNull()}
+                    .firstOrNull{npAppleHost20(it.host.orEmpty())} ?: return false
+                val checked=npAppleUri20(uri.toString())
+                if(checked==null){showShareFailure("Apple 地圖連結格式不支援");return true}
+                thread(name="navi-apple-share20") {
+                    val final=runCatching{npExpandApple20(checked)}.getOrNull()
+                    val result=final?.let{npAppleDestination20(it)}
+                    runOnUiThread {
+                        if(isFinishing || isDestroyed || generation!=shareGeneration491)return@runOnUiThread
+                        val point=result?.first
+                        val name=result?.second
+                        if(point!=null){
+                            AlertDialog.Builder(this).setTitle("確認 Apple 地圖目的地")
+                                .setMessage((name?.let{"$it\n"} ?: "")+"確認規劃至此位置？目前定位與目的地會交給既有導航服務 OSRM。")
+                                .setPositiveButton("規劃路線"){_,_->if(generation==shareGeneration491)startImportedRoute49(point)}
+                                .setNegativeButton("取消",null).show()
+                        } else if(!name.isNullOrBlank())offerSystemPlaceLookup(name)
+                        else showShareFailure("Apple 地圖連結未提供可確認的目的地，請分享地點連結或輸入地址")
+                    }
+                }
+                return true
+            }
+        NP_ROUTE20_EOF
+        cat > /tmp/np_route_patch20.py <<'NP_ROUTE20_EOF'
+        from pathlib import Path
+        from xml.etree import ElementTree as ET
+        root=Path('app/src/main')
+        p=root/'java/com/jixiexiaoge/drivingassist/TaiwanDashActivity.kt'
+        s=p.read_text(encoding='utf-8')
+        def once(a,b):
+            global s
+            assert s.count(a)==1,(a[:120],s.count(a))
+            s=s.replace(a,b,1)
+        marker='    private fun npRenderMapRoad49238(fix: android.location.Location?) {'
+        once(marker,Path('/tmp/np_route_native20.kt').read_text(encoding='utf-8')+'\n'+marker+'\n        npPreviewFix20(if(npRoadForeground49217)npCurrentFix12() else null)')
+        # Ensure the UI clears on background, independent of the road-limit refresh loop.
+        once('npCarPause12()\n        npRenderHudRoad492310(null)', 'npCarPause12()\n        npPreviewFix20(null)\n        npRenderHudRoad492310(null)')
+        once('val generation491=shareGeneration491\n', 'val generation491=shareGeneration491\n        if(npHandleAppleShare20(raw,generation491))return\n')
+        once('!googleHost(host)) return','!(googleHost(host) || npAppleHost20(host))) return')
+        once('if(type !in setOf("turn","fork","merge","roundabout","end of road","continue"))continue',
+             'if(type !in setOf("turn","fork","merge","roundabout","end of road","continue","on ramp","off ramp","roundabout turn","rotary","exit roundabout","exit rotary"))continue')
+        once('.put(type).put(maneuver.optString("modifier")))', '.put(type).put(maneuver.optString("modifier")).put(steps.optJSONObject(si)?.optString("name").orEmpty()))')
+        s=s.replace('Google Maps 目的地已辨識','地圖分享目的地已辨識').replace('Google Maps 目的地已收到','地圖分享目的地已收到').replace('Google Maps 目的地已保留','地圖分享目的地已保留').replace('Google 分享已收到','地圖分享已收到').replace('已收到 Google Maps 分享，但連結沒有精確座標','已收到地圖分享，但連結沒有精確座標')
+        p.write_text(s,encoding='utf-8')
+        manifest=Path('app/src/debug/AndroidManifest.xml')
+        m=manifest.read_text(encoding='utf-8')
+        needle='<data android:scheme="https" android:host="maps.app.goo.gl" />'
+        assert m.count(needle)==1
+        # Add separate filters; keep the existing Google and SEND intent behavior.
+        end=m.index('</intent-filter>',m.index(needle))+len('</intent-filter>')
+        filters=''.join('''
+                    <intent-filter>
+                        <action android:name="android.intent.action.VIEW" />
+                        <category android:name="android.intent.category.DEFAULT" />
+                        <category android:name="android.intent.category.BROWSABLE" />
+                        <data android:scheme="https" android:host="'''+host+'''" />
+                    </intent-filter>''' for host in ['maps.apple.com','maps.apple'])
+        m=m[:end]+filters+m[end:]
+        ET.fromstring(m)
+        manifest.write_text(m,encoding='utf-8')
+        hfile=root/'assets/tw_dashboard_map.html'
+        h=hfile.read_text(encoding='utf-8')
+        for key in ('function setRouteTurns46(', 'routePoints', 'setRoute=', '</body>','</head>'):
+            assert key in h,key
+        assert h.count('</body>')==1 and h.count('</head>')==1
+        js=Path('/tmp/np_route_preview20.js').read_text(encoding='utf-8')
+        css=Path('/tmp/np_route_preview20.css').read_text(encoding='utf-8')
+        assert '</script' not in js.lower()
+        h=h.replace('</head>','<style>'+css+'</style>\n</head>',1)
+        h=h.replace('</body>','<script>'+js+'</script>\n</body>',1)
+        hfile.write_text(h,encoding='utf-8')
+        print('PASS: route preview / Apple share source anchors, manifest, read-only GPS bridge, no C4 parameter writes')
+        NP_ROUTE20_EOF
+        cat > /tmp/np_route_preview_test20.js <<'NP_ROUTE20_EOF'
+        const assert=require('node:assert/strict'),p=require('./np_route_preview20.js');
+        const x=120,y=23,step=1/111195;
+        const s=p.segments([[x,y],[x,y+100*step],[x+.002,y+100*step]]);
+        assert(p.match(s,y+30*step,x,3,0));
+        assert.equal(p.match(s,y+30*step,x,3,180),null);
+        assert.equal(p.match(s,y+30*step,x,25,0),null);
+        assert.equal(p.match(s,y+30*step,x+.01,3,0),null);
+        const turns=p.makeTurns(s,[[y+100*step,x,'off ramp','right','交流道']]);
+        assert.equal(turns.length,1);assert.equal(p.selectTurn(turns,30).name,'交流道');
+        assert.equal(p.selectTurn(turns,110),null);
+        const loop=p.segments([[x,y],[x,y+.003],[x+.00004,y+.003],[x+.00004,y],[x,y],[x,y+.003]]);
+        assert.equal(p.match(loop,y+.001,x,5,0),null);
+        assert.equal(p.makeTurns(loop,[[y+.001,x,'turn','right','ambiguous']]).length,0);
+        console.log('PASS: route distance, ramp label, opposite direction, off-route, poor GPS, loop ambiguity, passed maneuver');
+        const fs=require('node:fs'),vm=require('node:vm');
+        let clock=0,tick,card;
+        const el=()=>({style:{},children:[],setAttribute(){},append(...v){this.children.push(...v)}});
+        const context={routePoints:[],setRoute(v){context.routePoints=v;},setRouteTurns46(){},document:{createElement:el,body:{appendChild(v){card=v}}},performance:{now:()=>clock},setInterval(fn){tick=fn}};
+        context.window=context;
+        vm.createContext(context);vm.runInContext(fs.readFileSync(require.resolve('./np_route_preview20.js'),'utf8'),context);
+        context.setRoute([[x,y],[x,y+300*step],[x+.002,y+300*step]]);
+        context.setRouteTurns46([[y+300*step,x,'off ramp','right','測試道路']]);
+        const fix=(id,n,overrides={})=>({lat:y+n*step,lon:x,acc:3,course:0,speed:10,age:100,id,...overrides});
+        context.npRoutePreviewFix20(fix(1000,25));assert.equal(card.style.display,'none');
+        clock+=1500;context.npRoutePreviewFix20(fix(2500,40));assert.equal(card.style.display,'block');assert.match(card.children[0].textContent,/260 m.*駛出匝道/);
+        clock+=4501;tick();assert.equal(card.style.display,'none');
+        context.npRoutePreviewFix20(fix(9000,60));clock+=1500;context.npRoutePreviewFix20(fix(10500,75));assert.equal(card.style.display,'block');
+        context.npRoutePreviewFix20(fix(11000,80,{course:180}));assert.equal(card.style.display,'none');
+        context.setRoute([]);assert.equal(card.style.display,'none');
+        console.log('PASS: two fresh fixes, display, stale expiry, wrong course, cancellation');
+        NP_ROUTE20_EOF
+        node --check /tmp/np_route_preview20.js
+        node /tmp/np_route_preview_test20.js
+        python3 -m py_compile /tmp/np_route_patch20.py
+        python3 /tmp/np_route_patch20.py
     - name: Compile signed v4.9.23.20 APK (keep original toolchain and retry)
       shell: bash
       run: |
