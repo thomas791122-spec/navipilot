@@ -6,7 +6,7 @@
 - Repository: thomas791122-spec/navipilot
 - 既有建置分支：latest-snapshot
 - 最近已確認的工作基線：4.9.23.21，workflow `.github/workflows/NaviPilot_v492321_Full_Test.yml`，blob 10c01e147cc937c56c4867d0c1f2ffb66ee6addb。
-- 本次新版本：4.9.23.22，workflow `.github/workflows/NaviPilot_v492322_Full_Test.yml`。
+- 本次新版本：4.9.23.22，workflow `.github/workflows/NaviPilot_v492322_Full_Test.yml`。目前正確建置 commit 4d0707f91d3ddd60ab1456470e6c9846bf3efce6，blob ea166f0e3864e386b98d9511c153fd0894d85e73，Actions https://github.com/thomas791122-spec/navipilot/actions/runs/51297504477 （已觸發，結果待查；不要下載較早的 51297238490）。
 - 使用者偏好 Android APK（車機），不另做 iOS app；完整功能要沿用，不重做已完成版本。版本、Actions 標題、artifact 名稱、APK 內顯示要一致。新功能另升版本；保留最近可回退版本及被重建步驟引用的舊 workflow，勿任意刪除依賴。
 - 原版 ajouatom/openpilot carrot-wip，C4，Hyundai Tucson L 2022 1.6T DCT；使用者希望保留原版 C4，不刷自製 fork。NaviPilot 優先在 APK 顯示／診斷層解決問題。不能根據車友 Kia EV6 的設定直接推斷 Tucson L 支援度。
 - 實車控制（轉向、煞車、最低速、跟車）、CAN、C4 參數不由本次功能修改；不能把未經驗證的速限、車道或雷達資料用於控制。先做唯讀 shadow、模擬與安全驗證。
@@ -22,10 +22,10 @@
 
 ## 4.9.23.22 變更與注意事項
 - 設定選單「360° 雷達／Mapbox 3D」可開啟獨立本機環車圖；保留原先實景、3D、離線地圖及導航。
-- 直接在原有 C4 WebView 中以唯讀 exporter 擷取 raw liveTracks，避免 null→0；900ms 新鮮度、保留 -100 到 +130 m 有效 x、左右±25m；同雷達來源＋ID 重複去除，不會以空間鄰近直接合併兩個車輛。顯示通用雷達標記而非未經驗證車種／方向；本機畫面兩軸同一公尺尺度。使用來源既有方向設定，左右仍待實車確認。
+- 透過既有 CarrotDriveDataActivity 獨立唯讀資料訂閱，關閉／逾時釋放，不需先打開舊 3D；直接在原有 C4 WebView 中以唯讀 exporter 擷取 raw liveTracks，避免 null→0；900ms 新鮮度、保留 -100 到 +130 m 有效 x、左右±25m；同雷達來源＋ID 重複去除，不會以空間鄰近直接合併兩個車輛。顯示通用雷達標記而非未經驗證車種／方向；本機畫面兩軸同一公尺尺度。使用來源既有方向設定，左右仍待實車確認。
 - 本機車道取 C4 modelV2 有效前向線／路徑；無資料不虛構後方車道。C4 校正／模型座標尚需確認，車身尺寸目前是示意。並未新增 on-road 自動訓練。
 - Mapbox 選用：獨立 WebView 不帶 C4 JavaScript interface，公開 pk. 金鑰於車機自行輸入、留本機；無金鑰使用本機。網路／WebGL／金鑰錯誤會回本機；線上 Mapbox 程式會得到 GPS 及唯讀顯示資料，先同意；不將座標、金鑰、目的地寫入診斷。Mapbox GL JS v3.37.0，Mapbox Standard style、地理公尺換算 GeoJSON layers；既有導航 250m 鄰近路段和轉向提示唯讀、未替換路徑服務。停車或 GPS/航向精度不符不疊加雷達／車道。
-- 新增報告 05 環車雷達最近一次觀測（歷史）包含 tracksFresh、targets、rear、corner、raw、modelFresh、mode、orientation；不代表全速率記錄或車輛能力驗證。沒有角雷達資料時不生成假車。
+- 新增報告 05 環車雷達最近一次觀測（歷史）包含 tracksFresh、targets、rear、corner、raw、modelFresh、mode、lease、orientation；不代表全速率記錄或車輛能力驗證。沒有角雷達資料時不生成假車。
 - 已通過本機 Node 兩組測試：signed rear coordinates, two distinct targets, equal meter conversion, expired/invalid rejection；raw null validation, source+ID duplicate, explicit sign. YML parsing/all Bash syntax、既有步驟不變、版本一致。真正 Android build 及 APK artifact 請以 Actions 為準；Mapbox WebGL、網路、車機渲染、C4 liveTracks 是否實際發布、真實正後方感測能力仍須驗證。
 - Mapbox 官方： https://docs.mapbox.com/mapbox-gl-js/guides/get-started/use-with-cdn/ 、 https://docs.mapbox.com/mapbox-gl-js/guides/pricing/ 。金鑰與付費由使用者自行決定，不能預設無限制免費；GitHub 不存金鑰。
 - 原版角雷達說明：https://github.com/ajouatom/openpilot/blob/carrot-wip/docs/user/en/radar.md 。有 EnableCornerRadar 不代表車型/線組可取得，不能因顯示需求自行修改該設定。
