@@ -35,3 +35,10 @@
 2. 完整保留歷史功能；先檢查使用者目前實際安裝版本及日誌。若 v22 建置失敗，修 build 後再給新版本；上路前停車確認顯示、GPS、金鑰與離線回退。
 3. 若取得測試 Log，先核對真實 liveTracks 是否更新、有無 corner source、負 x、兩個獨立目標、方向左右與實景一致；必要時只讀原版 C4 可公開資料。不能把兩個 BSM boolean 畫成兩台車。
 4. 再改善比例、校正和影像分類；不將未驗證資料接入車控。持續更新本文件：版本、工作流、最新 run URL/結果、已完成/未完成、實測證據、待驗證與回退方案。
+
+## 4.9.23.23 — 原版 Carrot Mapbox 優先（2026-12-23）
+- 最新 workflow: `.github/workflows/NaviPilot_v492323_Full_Test.yml`，commit e51aed5d0f2b9db7f87ee579fa6e9eb97312389e，blob 7e4c52f52a9ae97028aaf988241dbe10e7088788，Actions https://github.com/thomas791122-spec/navipilot/actions/runs/51318128165。
+- 4.9.23.22 原正式 run 51297504477 已確認 failure；失敗在新增 patch 的 JavaScript dollar-sign 檢查，未產出可用 APK。4.9.23.23 從已核對的 v21 基底重建，替換原本 v22 的單一新功能步驟；歷史步驟與既有功能不刪除。
+- 原版 carrot-wip 官方設定：Carrot Web → Settings → Network → Mapbox，Public Token（pk.）一組即可；Tools → Nav Map 選擇目的地。官方文件 https://github.com/ajouatom/openpilot/blob/carrot-wip/docs/user/en/settings.md 、預覽服務 https://github.com/ajouatom/openpilot/blob/carrot-wip/openpilot/selfdrive/carrot/server/features/navigation.py 、原版預覽 UI https://github.com/ajouatom/openpilot/blob/carrot-wip/openpilot/selfdrive/carrot/web/src/features/drive/contents/mapbox/content.js 。
+- 環車視圖新增優先選項「原版 C4 Mapbox ＋ 360° 雷達（建議）」，只向已驗證同一 LAN C4 的 http:7000/api/navigation/map.png 送 GET，保持 native PNG 比例 FIT_CENTER，與本機公尺雷達圖分開並排／上下呈現，不對未取得地理座標做虛假配準。HTTP 204 及 X-Nav-Map-Status 顯示等路線、GPS、offroad 等；逾時隱藏原地圖，仍可用本機雷達。不擷取或複製 C4 Token，不呼叫 destination POST/DELETE、不啟動另一導航 session、不調整車控。原版地圖服務會在收到 GET 時提出地圖渲染需求，仍可能發生原版 Mapbox API 用量；APK 獨立 Mapbox 選用模式及金鑰保留但不自動啟動，離線、本機 360° 也保留。
+- 已確認本機 Node 雷達與座標測試、YML/Bash 語法、舊步驟保存，GitHub blob 回讀一致；實際 Android 編譯、原版 C4 預覽介面支援及實車驗證仍以最新 Actions／實機為準。
