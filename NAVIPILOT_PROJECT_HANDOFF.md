@@ -48,4 +48,4 @@
 - 從成功 v23 全部建置步驟增量新增：選單「原版 Mapbox 導航・付費」、導航來源切換、360°/原版圖內目的地按鈕；APK 預設付費原版模式。Google/Apple 分享及手動選點接入原版目的地確認；名稱使用原版 C4 Mapbox 搜尋。既有獨立 OSRM／離線資料庫仍可選。金鑰在 C4 原版 Web Settings → Network 設定一次，搜尋與路線可能計費。
 - 依原版 carrot-wip 最新 navigation.py 實作 GET /api/navigation/destination、GET /api/navigation/search、確認後 POST destination、確認後 DELETE destination。僅私有 IPv4 LAN HTTP 7000、無 redirect、單次請求不自行重送；POST 後 GET readback 核對座標，通過才清除獨立路線。C4 原版目前將目的地置於 RAM，行程結束／重啟可能清除；不用 APK 偽造 Navi v2 session。只操作目的地，不改車控、最低速、ATC/NOO 參數。外部導航可能優先；實際 ATC/NOO、減速與車型支援仍待確認。
 - 保留 v23 原版 PNG 比例、環車雷達、AI、TPMS、BSM、車道、獨立地圖及診斷。匯出新增第 06 節，不含目的地、座標、金鑰；key_configured 不代表金鑰有效，map_ready 不代表 NOO 或控制啟動。舊 C4 若沒有同 API，切回原有獨立導航或原版 Web 操作。
-- 已通過本機 YAML／Bash/Python 語法、既有步驟保留及 GitHub blob SHA 核對；Android 編譯、新增 Kotlin protocol/privacy unit tests、簽章及 artifact 待 Actions 結果。v23 是已成功的回退版本。實車驗證不可省略。
+- 已通過本機 YAML／Bash/Python 語法、既有步驟保留及 GitHub blob SHA 核對；Android 編譯、新增 Kotlin protocol/privacy unit tests、簽章及 artifact 待 Actions 結果。正確 run：https://github.com/thomas791122-spec/navipilot/actions/runs/51355310943 （已通過 source reconstruction 及 v24 patch，編譯中）；不要下載舊 run 51355137060。v23 是已成功的回退版本。實車驗證不可省略。
