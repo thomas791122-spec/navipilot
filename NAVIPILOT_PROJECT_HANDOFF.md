@@ -1,0 +1,37 @@
+# NaviPilot Taiwan 專案接續資料
+
+更新日期：2026-12-23（Asia/Taipei）。本文件是跨對話的工作索引，不是實車驗證或安全認證。請先核對 GitHub 最新提交與 Actions，不要把此文件的待驗證狀態當成完成。
+
+## 專案位置與交付規則
+- Repository: thomas791122-spec/navipilot
+- 既有建置分支：latest-snapshot
+- 最近已確認的工作基線：4.9.23.21，workflow `.github/workflows/NaviPilot_v492321_Full_Test.yml`，blob 10c01e147cc937c56c4867d0c1f2ffb66ee6addb。
+- 本次新版本：4.9.23.22，workflow `.github/workflows/NaviPilot_v492322_Full_Test.yml`。
+- 使用者偏好 Android APK（車機），不另做 iOS app；完整功能要沿用，不重做已完成版本。版本、Actions 標題、artifact 名稱、APK 內顯示要一致。新功能另升版本；保留最近可回退版本及被重建步驟引用的舊 workflow，勿任意刪除依賴。
+- 原版 ajouatom/openpilot carrot-wip，C4，Hyundai Tucson L 2022 1.6T DCT；使用者希望保留原版 C4，不刷自製 fork。NaviPilot 優先在 APK 顯示／診斷層解決問題。不能根據車友 Kia EV6 的設定直接推斷 Tucson L 支援度。
+- 實車控制（轉向、煞車、最低速、跟車）、CAN、C4 參數不由本次功能修改；不能把未經驗證的速限、車道或雷達資料用於控制。先做唯讀 shadow、模擬與安全驗證。
+- 工作流程透過 GitHub Actions 重放歷史 source patches 建立 APK；不假設 repo 已存在完整 app/src。修改前 fetch 最新 workflow、確認 SHA，檢查歷史 anchor、版本碼、簽署及測試。保存單一可下載的完整 YML 比只有 patch 可靠。
+
+## 保留的歷史功能與狀況
+- 影像／胎壓、原本實景和 3D、TPMS、BSM 左右 OEM 訊號、方向燈、橫直向自適應與懸浮隱藏選單、拖曳分割、螢幕保持、C4 斷線自動退出。
+- AI Vision 使用 MediaPipe 0.10.21 CPU、EfficientDet-Lite0 INT8；2026-12-19 v4.9.23.11 白天 964x604→640x401，多數約 1.4–2.2 完成/秒，最新推論 109ms、端到端 170ms；非影像 FPS。機車被判為行人、無距離／車道定位、低光未充分實測。保留未知雷達目標，不可強制改成車或機車。
+- OSM 台灣離線速限：v4.9.23.11 匯出 roads 647071、tagged 22173、segments 5657173，常見 matched_road_no_maxspeed、gps_stale、no_nearby_road，導航源 none、CarrotMan inactive；未知不要顯示假速限或套用自動控制。實際交流道、一般道路仍需補資料／驗證道路身份。
+- C4 讀取 AutoCurveSpeedLowerLimit=60、AutoCurveSpeedFactor=125、MapTurnSpeedFactor=100 是使用者當次 readback，不應作為其他版本或車型預設。4.9.23.20 已加路線前方轉向提示／Apple Maps 分享、車道和速限 shadow diagnostics。4.9.23.21 改原版 Carrot GET-only health，無導航 session 替換、無 C4 寫入。最低速即時控制是後續獨立研究，不是已實現功能。
+- 已知問題：上一份 Log liveTracksFresh=false、rearUnprojected=0、surrounding=0；BSM 有訊號但 capability_not_verified。收到 BSM boolean 不代表有後方雷達個別位置。旧 3D helper 將 x<-12 過濾，負距離只統計不投影（因前向鏡頭幾何）。
+- 參考影片：車友 Kia EV6 的 5 秒直式與 11 秒橫式影片，後者看見 Mapbox attribution、車道和多車雷達呈現，前者可能看到正後方兩個模型；未提供實景對照、原始軌跡、車型雷達/線組設定，不能證實距離或資料來源。Library 檔名 FKN-okZesWEnubSHqWs8iCXmQaT3ZCnWcHjzPTMxuyY.mp4 / eBBnaaK-rGIKlPYHTsHyMLnXMQMWWCpoBy8H-ca5p5M.mp4。舊 log 無 GPS、目的地、影像，不寫 C4。
+
+## 4.9.23.22 變更與注意事項
+- 設定選單「360° 雷達／Mapbox 3D」可開啟獨立本機環車圖；保留原先實景、3D、離線地圖及導航。
+- 直接在原有 C4 WebView 中以唯讀 exporter 擷取 raw liveTracks，避免 null→0；900ms 新鮮度、保留 -100 到 +130 m 有效 x、左右±25m；同雷達來源＋ID 重複去除，不會以空間鄰近直接合併兩個車輛。顯示通用雷達標記而非未經驗證車種／方向；本機畫面兩軸同一公尺尺度。使用來源既有方向設定，左右仍待實車確認。
+- 本機車道取 C4 modelV2 有效前向線／路徑；無資料不虛構後方車道。C4 校正／模型座標尚需確認，車身尺寸目前是示意。並未新增 on-road 自動訓練。
+- Mapbox 選用：獨立 WebView 不帶 C4 JavaScript interface，公開 pk. 金鑰於車機自行輸入、留本機；無金鑰使用本機。網路／WebGL／金鑰錯誤會回本機；線上 Mapbox 程式會得到 GPS 及唯讀顯示資料，先同意；不將座標、金鑰、目的地寫入診斷。Mapbox GL JS v3.37.0，Mapbox Standard style、地理公尺換算 GeoJSON layers；既有導航 250m 鄰近路段和轉向提示唯讀、未替換路徑服務。停車或 GPS/航向精度不符不疊加雷達／車道。
+- 新增報告 05 環車雷達最近一次觀測（歷史）包含 tracksFresh、targets、rear、corner、raw、modelFresh、mode、orientation；不代表全速率記錄或車輛能力驗證。沒有角雷達資料時不生成假車。
+- 已通過本機 Node 兩組測試：signed rear coordinates, two distinct targets, equal meter conversion, expired/invalid rejection；raw null validation, source+ID duplicate, explicit sign. YML parsing/all Bash syntax、既有步驟不變、版本一致。真正 Android build 及 APK artifact 請以 Actions 為準；Mapbox WebGL、網路、車機渲染、C4 liveTracks 是否實際發布、真實正後方感測能力仍須驗證。
+- Mapbox 官方： https://docs.mapbox.com/mapbox-gl-js/guides/get-started/use-with-cdn/ 、 https://docs.mapbox.com/mapbox-gl-js/guides/pricing/ 。金鑰與付費由使用者自行決定，不能預設無限制免費；GitHub 不存金鑰。
+- 原版角雷達說明：https://github.com/ajouatom/openpilot/blob/carrot-wip/docs/user/en/radar.md 。有 EnableCornerRadar 不代表車型/線組可取得，不能因顯示需求自行修改該設定。
+
+## 下一次對話的接續步驟
+1. 使用這份 GitHub 檔案作為專案入口；讀 latest-snapshot 中的最新 workflow 與 Actions 最新 run 結果，不直接套用舊版。
+2. 完整保留歷史功能；先檢查使用者目前實際安裝版本及日誌。若 v22 建置失敗，修 build 後再給新版本；上路前停車確認顯示、GPS、金鑰與離線回退。
+3. 若取得測試 Log，先核對真實 liveTracks 是否更新、有無 corner source、負 x、兩個獨立目標、方向左右與實景一致；必要時只讀原版 C4 可公開資料。不能把兩個 BSM boolean 畫成兩台車。
+4. 再改善比例、校正和影像分類；不將未驗證資料接入車控。持續更新本文件：版本、工作流、最新 run URL/結果、已完成/未完成、實測證據、待驗證與回退方案。
