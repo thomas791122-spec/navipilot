@@ -58,4 +58,5 @@
 - 導航目的地沿用 v24 的確認流程與 `/api/navigation/destination`，座艙地圖讀同一目的地。
 - 開啟 App 預設進座艙，可在「設定 → NaviPilot → 開啟 App 時顯示」改回傳統畫面。
 - GitHub 拒絕超過 512 KB 的 workflow（26 的第一次提交因此失敗）。27 將 9 個舊步驟改為 gzip+base64 存放，內容以 SHA-256 核對、文字不變。
+- Actions https://github.com/thomas791122-spec/navipilot/actions/runs/51932468119 已 success：編譯、單元測試、簽章／版本／AI 與離線 DB 檢核、artifact 上傳全部通過；簽章憑證與 v24 相同。
 - 已驗證：本機重放全部步驟、單元測試、以 Tony 原始網頁和模擬車況測試版面。待驗證：Android 車機顯示與觸控、C4 鏡頭串流交接、實車胎壓與盲點資料、長時間執行的記憶體與溫度。
