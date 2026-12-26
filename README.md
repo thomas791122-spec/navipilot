@@ -1,3 +1,18 @@
+# NaviPilot Taiwan（台灣版）
+
+本倉庫是 [jixiexiaoge/navipilot](https://github.com/jixiexiaoge/navipilot) 的台灣修改版，在 Android 車機上顯示 comma 的座艙、3D、鏡頭與地圖。
+
+- **目前版本：** 4.9.23.27（測試版，尚未完成實車驗證）
+- **需求：** Android 12 以上；comma 安裝 [TonyBinheWu/sunnypilot](https://github.com/TonyBinheWu/sunnypilot/tree/carrot-wip) 的 carrot-wip
+- **下載：** [Actions 頁面](https://github.com/thomas791122-spec/navipilot/actions)最新一次成功的建置
+- **安全：** 盲點、胎壓、速限僅供參考，駕駛人須全程注意路況
+- **開發紀錄：** [NAVIPILOT_PROJECT_HANDOFF.md](NAVIPILOT_PROJECT_HANDOFF.md)
+- **致謝：** [jixiexiaoge](https://github.com/jixiexiaoge/navipilot)（原始 App）、[TonyBinheWu](https://github.com/TonyBinheWu/sunnypilot)（Formosa 座艙）、[ajouatom](https://github.com/ajouatom/openpilot)（CarrotPilot）
+
+以下為原作者的說明，部分功能與台灣版不同。
+
+---
+
 # Navipilot（CP搭子 / 特斯拉搭子）
 
 **8.1.10 左侧分岔隔离**：控制页“高速/快速路：过滤左侧分岔引导”默认开启，
