@@ -1365,248 +1365,63 @@ jobs:
       shell: bash
       run: |
         set -euo pipefail
-        mkdir -p /tmp/navipilot-maplibre
-        for url in \
-          'https://cdn.jsdelivr.net/npm/maplibre-gl@5.0.0/dist/maplibre-gl.js' \
-          'https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/5.0.0/maplibre-gl.js'; do
-          if curl --fail --location --silent --show-error --retry 3 --retry-delay 3 \
-              --connect-timeout 20 --max-time 120 "$url" -o /tmp/np_maplibre_5_0_0.js; then
-            if [ "$(wc -c </tmp/np_maplibre_5_0_0.js)" -gt 250000 ] && \
-               node --check /tmp/np_maplibre_5_0_0.js; then
-              echo 'Pinned MapLibre 5.0.0 loaded for local APK bundle'
-              break
-            fi
-          fi
-        done
-        test -f /tmp/np_maplibre_5_0_0.js
-        node --check /tmp/np_maplibre_5_0_0.js
-        python3 - <<'PY_BETA2'
-        from pathlib import Path
-        import re
-        map_file=Path('app/src/main/assets/tw_dashboard_map.html')
-        h=map_file.read_text(encoding='utf-8')
-        assert h.count('<script>')==1, f'Expected one inline script before bundling, got {h.count("<script>")}'
-        assert h.count('</script>')==1, f'Expected one closing script, got {h.count("</script>")}'
-        lib=Path('/tmp/np_maplibre_5_0_0.js').read_text(encoding='utf-8')
-        assert len(lib)>250_000 and len(lib)<6_000_000, 'MapLibre bundle unexpected size'
-        assert 'maplibregl' in lib, 'MapLibre UMD global missing'
-        assert '</script' not in lib.lower(), 'Unsafe HTML script end marker in library'
-        h=h.replace('<script>', '<script>'+lib+'\n</script>\n<script>', 1)
-        segments=list(re.finditer(r'(?s)(<script>)(.*?)(</script>)',h))
-        assert len(segments)==2, f'Expected bundled library and main script, got {len(segments)}'
-        m=segments[-1]
-        s=m.group(2)
-        def once(old,new,label):
-            global s
-            n=s.count(old)
-            if n==1:
-                s=s.replace(old,new,1)
-                return
-            parts=[line.strip() for line in old.splitlines()]
-            expression=r'(?m)'+r'\n'.join(r'^[ \t]*'+re.escape(line) for line in parts)
-            matches=list(re.finditer(expression,s))
-            if len(matches)!=1:
-                raise RuntimeError(f'beta.2 {label}: expected one code block, got exact={n} flexible={len(matches)}')
-            s=s[:matches[0].start()]+new+s[matches[0].end():]
-        old='''          npLoadTimeout4999 = setTimeout(() => {
-                    if (npRequestedMap4999 !== 'openfreemap') return;
-                    npBetaCapture4910();
-                    npSafeBaseMap4999('載入超時（30 秒）' + (npLastError49910 ? '：' + npLastError49910 : '') + '；' + npBetaSummary4910());
-                  }, 30000);
-                  npLoadScript49910(() => {
-                    if (npRequestedMap4999 !== 'openfreemap') return;'''
-        new='''          npBetaState4910.lastStage = window.maplibregl ? 'APK元件已就緒' : '等待元件（CDN備援）';
-                  npLoadTimeout4999 = setTimeout(() => {
-                    if (npRequestedMap4999 !== 'openfreemap') return;
-                    npSafeBaseMap4999('MapLibre 程式逾時（15 秒）');
-                  }, 15000);
-                  npLoadScript49910(() => {
-                    if (npRequestedMap4999 !== 'openfreemap') return;
-                    clearTimeout(npLoadTimeout4999);
-                    npBetaState4910.lastStage='元件已備妥，進入建圖';
-                    npLoadTimeout4999=setTimeout(() => {
-                      if (npRequestedMap4999 !== 'openfreemap') return;
-                      npBetaCapture4910();
-                      npSafeBaseMap4999('建圖或樣式載入逾時（30 秒）' + (npLastError49910 ? '：' + npLastError49910 : '') + '；' + npBetaSummary4910());
-                    },30000);'''
-        once(old,new,'separate component and map load timers')
-        once("if (window.maplibregl) { callback(); return; }", "if (window.maplibregl) { if(!npJsCdn49910) npJsCdn49910='APK內建'; callback(); return; }",'local bundle indicator')
-        once('''            if (!window.maplibregl || !maplibregl.supported()) {
-                      npSafeBaseMap4999('此 Android WebView 不支援 MapLibre 所需 WebGL');
-                      return;
-                    }
-                    try {''','''            npBetaState4910.lastStage='檢查WebGL相容性';
-                    let supported=false;
-                    try { supported=!!(window.maplibregl && maplibregl.supported()); }
-                    catch(e) { npSafeBaseMap4999('MapLibre supported()失敗：'+npError49910(e)); return; }
-                    if (!supported) {
-                      npSafeBaseMap4999('此 Android WebView 不支援 MapLibre 所需 WebGL');
-                      return;
-                    }
-                    npBetaState4910.lastStage='開始建立MapLibre地圖';
-                    try {''','catch supported exceptions and trace constructor')
-        once('''          render();
-                  if (reason) npStatus4999(reason + '；原版 OSM 已恢復', true);
-                  else npMapStatus4999.style.display = 'none';''','''          render();
-                  if (reason) {
-                    npLastError49910=String(reason).replace(/https?:\\/\\/[^\\s]+/g,'[URL]').slice(0,240);
-                    npBetaState4910.lastStage='退回OSM：'+String(reason).slice(0,48);
-                    npStatus4999(reason + '；原版 OSM 已恢復', true);
-                  } else npMapStatus4999.style.display = 'none';''','persist fallback cause')
-        once("return '地圖=' + npBaseMap4999 + '；載入中=' + npMaplibreLoading4999 +", "return '地圖=' + npBaseMap4999 + '；載入中=' + npMaplibreLoading4999 +", 'diagnostic compatibility noop') if False else None
-        h=h[:m.start(2)]+s+h[m.end(2):]
-        map_file.write_text(h,encoding='utf-8')
-        activity=Path('app/src/main/java/com/jixiexiaoge/drivingassist/TaiwanDashActivity.kt')
-        a=activity.read_text(encoding='utf-8')
-        for old,new in [('NaviPilot Taiwan v4.9.10-beta.1','NaviPilot Taiwan v4.9.10-beta.2'),
-          ('版本 v4.9.10-beta.1／資料來源','版本 v4.9.10-beta.2／資料來源')]:
-            n=a.count(old)
-            if n!=1:raise RuntimeError(f'Expected about label {old}, found {n}')
-            a=a.replace(old,new,1)
-        activity.write_text(a,encoding='utf-8')
-        gradle=Path('app/build.gradle.kts')
-        g=gradle.read_text(encoding='utf-8')
-        old='versionName = "4.9.10-beta.1"'
-        assert g.count(old)==1
-        g=g.replace(old,'versionName = "4.9.10-beta.2"',1)
-        g,n=re.subn(r'versionCode = (\d+)',lambda m:'versionCode = '+str(int(m.group(1))+1_000_000),g,count=1)
-        assert n==1 and 'applicationIdSuffix = ".taiwan"' in g
-        assert 'signingConfig = signingConfigs.getByName("release")' in g
-        gradle.write_text(g,encoding='utf-8')
-        manifest=Path('app/src/debug/AndroidManifest.xml')
-        mm=manifest.read_text(encoding='utf-8')
-        mm=mm.replace('NaviPilot Taiwan 4.9.10 beta.1','NaviPilot Taiwan 4.9.10 beta.2')
-        manifest.write_text(mm,encoding='utf-8')
-        assert 'APK內建' in h and '元件已備妥，進入建圖' in h
-        print('v4.9.10-beta.2 bundled MapLibre, separated timers, stage diagnostics; read-only car control unchanged')
-        PY_BETA2
-        python3 - <<'PY_TEST_BETA2'
-        from pathlib import Path
-        import re
-        from xml.etree import ElementTree
-        h=Path('app/src/main/assets/tw_dashboard_map.html').read_text(encoding='utf-8')
-        parts=re.findall(r'(?s)<script>(.*?)</script>',h)
-        assert len(parts)==2
-        Path('/tmp/np_map_4910b2_final.js').write_text(parts[1],encoding='utf-8')
-        assert 'npBetaState4910' in parts[1]
-        assert "npJsCdn49910='APK內建'" in parts[1]
-        assert 'MapLibre 程式逾時（15 秒）' in parts[1]
-        assert '建圖或樣式載入逾時（30 秒）' in parts[1]
-        ElementTree.parse('app/src/debug/AndroidManifest.xml')
-        a=Path('app/src/main/java/com/jixiexiaoge/drivingassist/TaiwanDashActivity.kt').read_text(encoding='utf-8')
-        assert 'v4.9.10-beta.2' in a
-        print('Beta.2 bundled MapLibre and diagnostic assertions passed')
-        PY_TEST_BETA2
-        node --check /tmp/np_map_4910b2_final.js
-        grep -Fq 'versionName = "4.9.10-beta.2"' app/build.gradle.kts
+        file=$(mktemp)
+        base64 -d <<'NP_PACKED_B2' | gzip -dc > "$file"
+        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
+        NP_PACKED_B2
+        printf "%s  %s\n" "35b8779f0ce1a18350b6cfb5a1001fc9799647a571135c177518ea66d79c677d" "$file" | sha256sum -c -
+        bash --noprofile --norc -e -o pipefail "$file"
+        rm -f "$file"
     - name: Fix v4.9.10-beta.3 MapLibre v5 API compatibility (main + preview)
       shell: bash
       run: |
         set -euo pipefail
-        cat > /tmp/np_fix_beta3.py <<'PY_BETA3'
-        from pathlib import Path
-        import re
-        root = Path('app/src/main')
-        main = root / 'assets/tw_dashboard_map.html'
-        source = main.read_text(encoding='utf-8')
-        segments = list(re.finditer(r'(?s)(<script>)(.*?)(</script>)', source))
-        assert len(segments) == 2, f'beta.3 expects embedded MapLibre UMD and app script: got {len(segments)} scripts'
-        last = segments[-1]
-        script = last.group(2)
-        old = '''            npBetaState4910.lastStage='檢查WebGL相容性';
-                    let supported=false;
-                    try { supported=!!(window.maplibregl && maplibregl.supported()); }
-                    catch(e) { npSafeBaseMap4999('MapLibre supported()失敗：'+npError49910(e)); return; }
-                    if (!supported) {
-                      npSafeBaseMap4999('此 Android WebView 不支援 MapLibre 所需 WebGL');
-                      return;
-                    }
-                    npBetaState4910.lastStage='開始建立MapLibre地圖';
-                    try {'''
-        new = '''            // MapLibre GL JS v5 exposes Map but does not export supported().
-                    // Allow the Map constructor / error events to report actual GPU failures.
-                    npBetaState4910.lastStage='檢查MapLibre Map建構子';
-                    if (!window.maplibregl || typeof window.maplibregl.Map !== 'function') {
-                      npSafeBaseMap4999('MapLibre Map建構子不可用（程式載入不完整）');
-                      return;
-                    }
-                    npBetaState4910.lastStage='開始建立MapLibre地圖';
-                    try {'''
-        assert script.count(old) == 1, f'Could not locate beta.2 invalid supported() block: {script.count(old)}'
-        script = script.replace(old, new, 1)
-        old_gl = "  let webgl = false;\n  try { webgl = !!(gl.getContext('webgl2') || gl.getContext('webgl')); } catch (e) {}"
-        new_gl = "  let webgl = false, webgl2 = false;\n  try { webgl2 = !!gl.getContext('webgl2'); webgl = webgl2 || !!gl.getContext('webgl'); } catch (e) {}"
-        assert script.count(old_gl) == 1, f'WebGL check anchor not found: {script.count(old_gl)}'
-        script = script.replace(old_gl,new_gl,1)
-        old_diag = "'；WebGL=' + webgl + '；MapLibre=' + !!window.maplibregl +"
-        new_diag = "'；WebGL=' + webgl + '；WebGL2=' + webgl2 + '；MapLibre=' + !!window.maplibregl +\n            '；Map建構子=' + (typeof window.maplibregl?.Map === 'function') +"
-        assert script.count(old_diag) == 1, f'Diagnostic field not found, count={script.count(old_diag)}'
-        script = script.replace(old_diag,new_diag,1)
-        source = source[:last.start(2)] + script + source[last.end(2):]
-        main.write_text(source, encoding='utf-8')
-        preview = root / 'assets/np_maplibre_preview_498.html'
-        p = preview.read_text(encoding='utf-8')
-        old_preview = '''    if(!maplibregl.supported()){
-              clearTimeout(deadline);state.textContent='此 Android WebView 無法建立必要的 WebGL，請使用原版 OSM';return;
-            }'''
-        new_preview = '''    if(typeof maplibregl.Map !== 'function'){
-              clearTimeout(deadline);state.textContent='MapLibre Map建構子不可用，請使用原版 OSM';return;
-            }'''
-        assert p.count(old_preview) == 1, f'Original preview supported() block missing: {p.count(old_preview)}'
-        p = p.replace(old_preview,new_preview,1)
-        preview.write_text(p,encoding='utf-8')
-        activity = root / 'java/com/jixiexiaoge/drivingassist/TaiwanDashActivity.kt'
-        a = activity.read_text(encoding='utf-8')
-        for before, after in [
-            ('NaviPilot Taiwan v4.9.10-beta.2', 'NaviPilot Taiwan v4.9.10-beta.3'),
-            ('版本 v4.9.10-beta.2／資料來源', '版本 v4.9.10-beta.3／資料來源'),
-        ]:
-            assert a.count(before) == 1, f'App version anchor {before!r}: {a.count(before)}'
-            a = a.replace(before,after,1)
-        activity.write_text(a,encoding='utf-8')
-        build = Path('app/build.gradle.kts')
-        g = build.read_text(encoding='utf-8')
-        assert g.count('versionName = "4.9.10-beta.2"') == 1
-        assert 'applicationIdSuffix = ".taiwan"' in g
-        assert 'signingConfig = signingConfigs.getByName("release")' in g
-        g = g.replace('versionName = "4.9.10-beta.2"','versionName = "4.9.10-beta.3"',1)
-        g,count = re.subn(r'versionCode = (\d+)',lambda match:f'versionCode = {int(match.group(1))+1000000}',g,count=1)
-        assert count == 1
-        build.write_text(g,encoding='utf-8')
-        manifest = Path('app/src/debug/AndroidManifest.xml')
-        m = manifest.read_text(encoding='utf-8')
-        assert m.count('NaviPilot Taiwan 4.9.10 beta.2') == 1
-        manifest.write_text(m.replace('NaviPilot Taiwan 4.9.10 beta.2','NaviPilot Taiwan 4.9.10 beta.3',1),encoding='utf-8')
-        print('beta.3: removed unsupported v5 API from main and preview; constructor validated, version incremented')
-        PY_BETA3
-        python3 -m py_compile /tmp/np_fix_beta3.py
-        python3 /tmp/np_fix_beta3.py
-        python3 - <<'PY_VERIFY_BETA3'
-        from pathlib import Path
-        import re
-        from xml.etree import ElementTree
-        root=Path('app/src/main')
-        main=(root/'assets/tw_dashboard_map.html').read_text(encoding='utf-8')
-        matches=re.findall(r'(?s)<script>(.*?)</script>',main)
-        assert len(matches)==2
-        Path('/tmp/navipilot_beta3_main.js').write_text(matches[-1],encoding='utf-8')
-        assert 'maplibregl.supported()' not in matches[-1]
-        assert '開始建立MapLibre地圖' in matches[-1]
-        assert 'Map建構子=' in matches[-1]
-        preview=(root/'assets/np_maplibre_preview_498.html').read_text(encoding='utf-8')
-        assert 'maplibregl.supported()' not in preview
-        preview_js=re.findall(r'(?s)<script>(.*?)</script>',preview)
-        assert len(preview_js)==1
-        Path('/tmp/navipilot_beta3_preview.js').write_text(preview_js[0],encoding='utf-8')
-        gradle=Path('app/build.gradle.kts').read_text(encoding='utf-8')
-        assert 'versionName = "4.9.10-beta.3"' in gradle
-        assert 'applicationIdSuffix = ".taiwan"' in gradle
-        assert 'signingConfig = signingConfigs.getByName("release")' in gradle
-        ElementTree.parse('app/src/debug/AndroidManifest.xml')
-        print('beta.3 verified: API corrected, local bundle intact, preview corrected, version and signing retained')
-        PY_VERIFY_BETA3
-        node --check /tmp/navipilot_beta3_main.js
-        node --check /tmp/navipilot_beta3_preview.js
+        file=$(mktemp)
+        base64 -d <<'NP_PACKED_B3' | gzip -dc > "$file"
+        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
+        NP_PACKED_B3
+        printf "%s  %s\n" "0d1cb9920030882c923afe813a948b7a9573c43fca4aa4e0bfe0937754107561" "$file" | sha256sum -c -
+        bash --noprofile --norc -e -o pipefail "$file"
+        rm -f "$file"
     - name: Apply v4.9.10-beta.4 Carrot WebView resume and visible error diagnostics
       shell: bash
       run: |
@@ -2535,121 +2350,37 @@ jobs:
       shell: bash
       run: |
         set -euo pipefail
-        cat > /tmp/np49185_auto_test.py <<'NP49185_AUTO_TEST_PY'
-        from pathlib import Path
-        import hashlib
-        import re
-        base=Path('app/src/main')
-        root=base/'java/com/jixiexiaoge/drivingassist'
-        logger=root/'TaiwanDriveLogger4995.kt'
-        activity=root/'TaiwanDashActivity.kt'
-        assert logger.exists() and activity.exists(), 'Earlier verified version steps must generate recorder and dashboard'
-        a=activity.read_text(encoding='utf-8')
-        s=logger.read_text(encoding='utf-8')
-        maps={str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in (base/'assets').glob('*') if p.suffix in ('.html','.js','.css')}
-        def one(source, old, new, label):
-            n=source.count(old)
-            if n!=1:raise RuntimeError(f'v4.9.18.5 {label}: expected 1 anchor, got {n}')
-            return source.replace(old,new,1)
-        s=one(s,'fun enabled(): Boolean = prefs.getBoolean("enabled", false)',
-              'fun enabled(): Boolean = prefs.getBoolean("enabled", true)',
-              'auto diagnostics enabled on first launch, opt-out persisted')
-        s=one(s,'''    private var lastParamSignature = ""''', '''    private var lastParamSignature = ""
-            private var latestObservedMs = 0L
-            private var latestSourceStatus = "unavailable"
-            private var latestSampleDetail = "尚未取得 C4 車況資料"
-            fun latestSourceFresh(): Boolean =
-                enabled() && latestSourceStatus == "fresh" &&
-                    latestObservedMs > 0 && System.currentTimeMillis() - latestObservedMs in 0L..5000L
-            fun latestSampleSummary(): String = latestSampleDetail
-        ''','new passive sample state')
-        s=one(s,'''        val speedText = speed?.let { "%.1f".format(Locale.US, it) } ?: "-"''',
-              '''        val speedText = speed?.let { "%.1f".format(Locale.US, it) } ?: "-"
-                latestObservedMs = now
-                latestSourceStatus = status
-                latestSampleDetail = "C4來源：$status\\n車速：$speedText km/h\\n" +
-                    "速度帶：$mode（< $boundary 一般候選／≥ $boundary 高速候選）\\n" +
-                    "僅速度模擬的建議下限：${speedOnly ?: "—"} km/h\\n" +
-                    "道路類別：UNKNOWN，保守候選：$normal km/h\\n" +
-                    "沒有變更 C4 AutoCurveSpeedLowerLimit、轉向或煞車設定。"
-        ''', 'record latest diagnostic sample in memory only')
-        start='''    private fun npRefreshTestBadge4996() {
-                val active = npDriveLogger4995.enabled()
-                npTestBadge4996?.apply {
-                    text = if (active) "● 記錄中" else "🧪 測試"
-                    background = shape(if (active) Color.rgb(16, 103, 76) else panelColor)
-                    contentDescription = if (active) "自動行程診斷已啟用，點擊查看測試選項" else "開啟自動偵測與測試工具"
-                }
-            }'''
-        end='''    private fun npRefreshTestBadge4996() {
-                val enabled = npDriveLogger4995.enabled()
-                val running = enabled && npLoggerForeground4995
-                val fresh = running && npDriveLogger4995.latestSourceFresh()
-                npTestBadge4996?.apply {
-                    text = when {
-                        !enabled -> "🧪 已關閉"
-                        !running -> "⏸ 已暫停"
-                        fresh -> "● 記錄中"
-                        else -> "◌ 等待 C4"
-                    }
-                    background = shape(if (fresh) Color.rgb(16, 103, 76) else panelColor)
-                    contentDescription = when {
-                        !enabled -> "自動行程記錄已由使用者關閉，點擊重新啟動"
-                        fresh -> "自動行程記錄中，C4 車況資料新鮮，點擊檢視測試"
-                        else -> "自動行程診斷正在等待 C4 有效資料；點擊檢視狀態"
-                    }
-                }
-            }'''
-        a=one(a,start,end,'badge records true input freshness')
-        a=one(a,'''                            npDriveLogger4995.recordSample(raw)''',
-              '''                            npDriveLogger4995.recordSample(raw)
-                                    npRefreshTestBadge4996()''', 'live sample triggers badge refresh')
-        a=one(a,'''                npDriveLogger4995.recordSample("null")''',
-              '''                npDriveLogger4995.recordSample("null")
-                        npRefreshTestBadge4996()''', 'missing C4 triggers waiting badge')
-        a=one(a,'''            "⚙ 詳細診斷與清除記錄"''',
-              '''            "⚙ 詳細診斷與清除記錄",
-                    "📊 檢視 20／60 最低速度自動測試結果"''', 'add observable auto test output')
-        a=one(a,'''                    3 -> npOpenAutoDiagnostics4995()
-                        }
-                    }.show()''',
-              '''                    3 -> npOpenAutoDiagnostics4995()
-                            4 -> AlertDialog.Builder(this)
-                                .setTitle("20／60 km/h 連續唯讀測試")
-                                .setMessage(npDriveLogger4995.latestSampleSummary() +
-                                    "\\n\\n僅讀取車速和既有參數，不會改動 C4 的彎道速度下限。" +
-                                    "\\n需在行車中由乘客觀察；駕駛請勿操作手機。")
-                                .setPositiveButton("關閉", null).show()
-                        }
-                    }.show()''', 'view most recent sampled shadow classification')
-        a=one(a, 'button("Tesla 3D／原影像")',
-              'button("Tony 3D（需車端）")', 'show truthful Tony dependency')
-        a=one(a, 'button("Tesla 診斷")',
-              'button("Tony 相容性")', 'Tesla status menu label')
-        a=one(a, '''Toast.makeText(this, "C4 需支援 Tony 的 Tesla 3D 才能顯示；原畫面已恢復", Toast.LENGTH_LONG).show()''',
-              '''Toast.makeText(this, "目前 C4 沒有 Tony 原生 3D 渲染程式；改用標準 Carrot 影像／3D", Toast.LENGTH_LONG).show()''',
-              'native Tony backend required for native scene')
-        for token in ('npOpenCurveProfileTest()', 'npOpenIndependentTest4996()',
-                      'npOpenAutoDiagnostics4995()', 'npLogLoop4995', 'npShow3dPreview()',
-                      'npToggleTesla4917()', 'window.__npTeslaSwitch4917',
-                      'np4916-oem-host', 'np4916-native-scale', '__np49184SetNativeLayout',
-                      'mapPanel.addView(map', 'npOpenNaviV24918()'):
-            assert token in a, f'Original requested capability removed: {token}'
-        for token in ('fun enabled(): Boolean = prefs.getBoolean("enabled", true)',
-                      'fun latestSourceFresh()', 'fun latestSampleSummary()',
-                      'val speedOnly = speed?.let', 'road=UNKNOWN', 'NO_C4_WRITES'):
-            assert token in s, f'Passive diagnostic feature missing: {token}'
-        for forbidden in ('/api/param_set', 'setParam(', 'writeC4(', '.setCruise(', 'sendCarrotCommand('):
-            assert forbidden not in a[a.index('    private fun npRefreshTestBadge4996()'):a.index('    private fun npOpenAutoDiagnostics4995()')], forbidden
-            assert forbidden not in s, forbidden
-        for p,h in maps.items():
-            assert hashlib.sha256(Path(p).read_bytes()).hexdigest()==h, f'Existing map changed: {p}'
-        activity.write_text(a,encoding='utf-8')
-        logger.write_text(s,encoding='utf-8')
-        print('PASS: auto-start passive recorder on first foreground; explicit off respected; source-fresh badge; observed speed shadow test; Tony dependency is explicit; no C4 writes')
-        NP49185_AUTO_TEST_PY
-        python3 -m py_compile /tmp/np49185_auto_test.py
-        python3 /tmp/np49185_auto_test.py
+        file=$(mktemp)
+        base64 -d <<'NP_PACKED_2060' | gzip -dc > "$file"
+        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
+        NP_PACKED_2060
+        printf "%s  %s\n" "7a7916c009bcc6a8911a99ca81e60fce6b95ffe2738bc3a3bcd34346b850a227" "$file" | sha256sum -c -
+        bash --noprofile --norc -e -o pipefail "$file"
+        rm -f "$file"
     - name: Fix 3D missing OEM TPMS and BSM-only prewarning (never infer lane safety from front camera)
       shell: bash
       run: |
@@ -4543,489 +4274,82 @@ jobs:
       shell: bash
       run: |
         set -euo pipefail
-        mkdir -p /tmp/np26
-        cat > /tmp/np26/cockpit.kt <<'NP26_COCKPIT'
-        package com.jixiexiaoge.drivingassist
-
-        import android.app.Activity
-        import android.content.ActivityNotFoundException
-        import android.content.Intent
-        import android.content.pm.ActivityInfo
-        import android.graphics.Color
-        import android.graphics.drawable.GradientDrawable
-        import android.net.Uri
-        import android.os.Bundle
-        import android.os.Handler
-        import android.os.Looper
-        import android.view.Gravity
-        import android.view.View
-        import android.view.ViewGroup
-        import android.view.WindowManager
-        import android.webkit.RenderProcessGoneDetail
-        import android.webkit.ValueCallback
-        import android.webkit.WebChromeClient
-        import android.webkit.WebResourceError
-        import android.webkit.WebResourceRequest
-        import android.webkit.WebResourceResponse
-        import android.webkit.WebSettings
-        import android.webkit.WebView
-        import android.webkit.WebViewClient
-        import android.widget.Button
-        import android.widget.FrameLayout
-        import android.widget.LinearLayout
-        import android.widget.TextView
-        import android.widget.Toast
-        import java.net.URI
-
-        /** Where the cockpit may be opened: a private IPv4 address, port 7000, path /cockpit. */
-        internal object NpCockpit492326 {
-            private val privateHost = Regex("(10(\\.\\d{1,3}){3}|192\\.168(\\.\\d{1,3}){2}|172\\.(1[6-9]|2\\d|3[01])(\\.\\d{1,3}){2})")
-
-            private fun device(url: String?): URI? {
-                val uri = runCatching { URI(url.orEmpty().trim()) }.getOrNull() ?: return null
-                val host = uri.host ?: return null
-                if (uri.scheme != "http" || uri.port != 7000 || uri.userInfo != null) return null
-                if (!privateHost.matches(host) || host.split('.').any { it.toInt() > 255 }) return null
-                return uri
-            }
-
-            fun page(address: String?): String? = device(address)?.let { "http://" + it.host + ":7000/cockpit" }
-
-            fun sameDevice(page: String, url: String?): Boolean {
-                val here = device(page) ?: return false
-                return device(url)?.host == here.host
-            }
-
-            fun isCockpit(page: String, url: String?): Boolean = sameDevice(page, url) && device(url)?.path == "/cockpit"
-
-            fun httpFailure(status: Int): String = when (status) {
-                404 -> "這台 C4 沒有 Formosa 座艙。\n請確認 C4 裝的是 Tony 版 carrot-wip，並已更新。"
-                503 -> "C4 的座艙檔案還沒準備好。\n剛更新的話，請重新啟動 C4。"
-                else -> "C4 座艙無法開啟（HTTP $status）。"
-            }
-        }
-
-        /** Shows the Formosa cockpit as the C4 serves it, with tire pressure and blind spot signs added on this screen only. */
-        class NpCockpitActivity492326 : Activity() {
-            private val handler = Handler(Looper.getMainLooper())
-            private val backdrop = Color.rgb(5, 13, 23)
-            private lateinit var root: FrameLayout
-            private lateinit var notice: LinearLayout
-            private lateinit var noticeText: TextView
-            private var web: WebView? = null
-            private var page = ""
-            private var failed = false
-            private var visible = false
-            private var picker: ValueCallback<Array<Uri>>? = null
-            private val retry = Runnable { if (visible && failed) load() }
-            private val signs by lazy { assets.open("np_cockpit_signs26.js").bufferedReader(Charsets.UTF_8).use { it.readText() } }
-
-            override fun onCreate(savedInstanceState: Bundle?) {
-                setTheme(R.style.NpCockpitTheme49231)
-                super.onCreate(savedInstanceState)
-                val target = NpCockpit492326.page(intent.getStringExtra(EXTRA_ADDRESS))
-                if (target == null) {
-                    finish()
-                    return
-                }
-                page = target
-                requestedOrientation = intent.getIntExtra(EXTRA_ORIENTATION, ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED)
-                root = FrameLayout(this).apply { setBackgroundColor(backdrop) }
-                noticeText = TextView(this).apply {
-                    textSize = 18f
-                    setTextColor(Color.WHITE)
-                    gravity = Gravity.CENTER
-                    setPadding(dp(24), dp(12), dp(24), dp(20))
-                }
-                notice = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER
-                    setBackgroundColor(backdrop)
-                    isClickable = true
-                    addView(noticeText)
-                    addView(choice("重試") { load() }, LinearLayout.LayoutParams(dp(220), dp(52)))
-                    addView(choice("返回 NaviPilot") { finish() }, LinearLayout.LayoutParams(dp(220), dp(52)).apply { topMargin = dp(8) })
-                }
-                // Head units often have no back key, so the way back stays on the screen.
-                val back = TextView(this).apply {
-                    text = "‹"
-                    textSize = 26f
-                    setTextColor(Color.WHITE)
-                    gravity = Gravity.CENTER
-                    alpha = 0.7f
-                    contentDescription = "返回 NaviPilot"
-                    background = GradientDrawable().apply {
-                        setColor(Color.rgb(15, 32, 48))
-                        val r = dp(12).toFloat()
-                        cornerRadii = floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f)
-                    }
-                    setOnClickListener { finish() }
-                }
-                root.addView(notice, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-                root.addView(back, FrameLayout.LayoutParams(dp(30), dp(52), Gravity.LEFT or Gravity.TOP))
-                root.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
-                    back.translationY = (bottom - top) * 0.33f
-                }
-                setContentView(root)
-            }
-
-            private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
-
-            private fun choice(label: String, task: () -> Unit): Button = Button(this).apply {
-                text = label
-                isAllCaps = false
-                setOnClickListener { task() }
-            }
-
-            private fun load() {
-                handler.removeCallbacks(retry)
-                failed = false
-                show("正在連接 C4 座艙…")
-                val view = web ?: createWeb().also {
-                    web = it
-                    root.addView(it, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-                }
-                view.onResume()
-                view.loadUrl(page)
-            }
-
-            private fun show(message: String) {
-                noticeText.text = message
-                notice.visibility = View.VISIBLE
-            }
-
-            private fun fail(message: String) {
-                failed = true
-                show(message + "\n\n每 5 秒會自動重試。")
-                handler.removeCallbacks(retry)
-                if (visible) handler.postDelayed(retry, 5000L)
-            }
-
-            private fun run(script: String) {
-                val view = web ?: return
-                if (!failed && NpCockpit492326.isCockpit(page, view.url)) view.evaluateJavascript(script, null)
-            }
-
-            private fun createWeb(): WebView = WebView(this).apply {
-                setBackgroundColor(backdrop)
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                settings.useWideViewPort = true
-                settings.textZoom = 100
-                settings.allowFileAccess = false
-                settings.allowContentAccess = false
-                settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean =
-                        !NpCockpit492326.sameDevice(page, request?.url?.toString())
-
-                    override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
-                        if (request?.isForMainFrame == true) fail("連不到 C4。\n請確認兩台在同一個 Wi-Fi 或熱點，且 C4 已開機。")
-                    }
-
-                    override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, response: WebResourceResponse?) {
-                        if (request?.isForMainFrame == true) fail(NpCockpit492326.httpFailure(response?.statusCode ?: 0))
-                    }
-
-                    override fun onPageFinished(view: WebView?, url: String?) {
-                        if (failed || !NpCockpit492326.sameDevice(page, url)) return
-                        notice.visibility = View.GONE
-                        run(signs)
-                    }
-
-                    override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
-                        if (view != null) {
-                            root.removeView(view)
-                            view.destroy()
-                        }
-                        if (web === view) web = null
-                        fail("座艙畫面已停止。")
-                        return true
-                    }
-                }
-                webChromeClient = object : WebChromeClient() {
-                    // The cockpit's music page asks for audio files kept on this Android device.
-                    override fun onShowFileChooser(
-                        view: WebView?,
-                        callback: ValueCallback<Array<Uri>>?,
-                        params: WebChromeClient.FileChooserParams?
-                    ): Boolean {
-                        if (callback == null || picker != null) return false
-                        if (params?.acceptTypes?.singleOrNull() != "audio/*") return false
-                        val request = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                            .setType("audio/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                        picker = callback
-                        try {
-                            startActivityForResult(request, PICK_AUDIO)
-                        } catch (_: ActivityNotFoundException) {
-                            picker = null
-                            Toast.makeText(this@NpCockpitActivity492326, "這台裝置無法開啟音訊檔選擇器", Toast.LENGTH_SHORT).show()
-                            return false
-                        }
-                        return true
-                    }
-                }
-            }
-
-            @Deprecated("Deprecated in Java")
-            override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-                super.onActivityResult(requestCode, resultCode, data)
-                if (requestCode != PICK_AUDIO) return
-                val callback = picker ?: return
-                picker = null
-                val clip = data?.clipData
-                val single = data?.data
-                val files: Array<Uri>? = when {
-                    resultCode != RESULT_OK -> null
-                    clip != null -> Array(clip.itemCount) { clip.getItemAt(it).uri }
-                    single != null -> arrayOf(single)
-                    else -> null
-                }
-                callback.onReceiveValue(files)
-            }
-
-            @Deprecated("Deprecated in Java")
-            override fun onBackPressed() {
-                val view = web
-                if (view == null || failed || !NpCockpit492326.isCockpit(page, view.url)) {
-                    finish()
-                    return
-                }
-                // The page closes its own panel first; from the map, back returns to NaviPilot.
-                view.evaluateJavascript("!!window.CarrotCockpit?.back?.()") { handled ->
-                    if (visible && handled != "true") finish()
-                }
-            }
-
-            override fun onWindowFocusChanged(hasFocus: Boolean) {
-                super.onWindowFocusChanged(hasFocus)
-                if (hasFocus) hideBars()
-            }
-
-            @Suppress("DEPRECATION")
-            private fun hideBars() {
-                window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
-                    View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-                    View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-            }
-
-            override fun onResume() {
-                super.onResume()
-                visible = true
-                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                hideBars()
-                if (web == null || failed) {
-                    load()
-                } else {
-                    web?.onResume()
-                    run("window.CarrotCockpit?.resume?.()")
-                }
-            }
-
-            override fun onPause() {
-                visible = false
-                handler.removeCallbacks(retry)
-                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                run("window.CarrotCockpit?.pause?.()")
-                web?.onPause()
-                super.onPause()
-            }
-
-            override fun onDestroy() {
-                handler.removeCallbacksAndMessages(null)
-                picker?.onReceiveValue(null)
-                picker = null
-                web?.let {
-                    root.removeView(it)
-                    it.stopLoading()
-                    it.destroy()
-                }
-                web = null
-                super.onDestroy()
-            }
-
-            companion object {
-                const val EXTRA_ADDRESS = "np_cockpit_address"
-                const val EXTRA_ORIENTATION = "np_cockpit_orientation"
-                private const val PICK_AUDIO = 2326
-            }
-        }
-        NP26_COCKPIT
-        cat > /tmp/np26/signs.js <<'NP26_SIGNS'
-        // NaviPilot: tire pressure and blind spot signs over the C4's own Formosa cockpit page.
-        // Reads what the page already receives. Opens no connection and sends nothing to the C4.
-        (() => {
-          'use strict';
-          const cab = document.getElementById('cab');
-          if (location.pathname !== '/cockpit' || !cab || window.__npCockpit26) return;
-          window.__npCockpit26 = true;
-          const STALE = 1500, now = () => performance.now();
-          let car = null, carAt = -Infinity, sequence = -1, limitAt = -Infinity;
-
-          const codec = window.CarrotVisionCompact;
-          if (typeof codec?.decodeFrames === 'function') {
-            window.CarrotVisionCompact = {...codec, decodeFrames(data) {
-              const frames = codec.decodeFrames(data);
-              for (const frame of frames) {
-                if (frame.service !== 'carState' || frame.sequence === sequence) continue;
-                sequence = frame.sequence; car = frame.decoded; carAt = now();
-              }
-              return frames;
-            }};
-          }
-          // Without a known limit the page falls back to the last road's value. That number is hidden.
-          const load = window.fetch;
-          window.fetch = (...request) => {
-            const reply = load.apply(window, request);
-            if (String(request[0]).startsWith('/api/planner/status')) {
-              reply.then(r => r.ok ? r.clone().json() : null).then(data => { if (Number.isFinite(data?.limitKph)) limitAt = now(); else limitAt = -Infinity; }).catch(() => {});
-            }
-            return reply;
-          };
-
-          const style = document.createElement('style');
-          style.textContent = `html{height:100%;overflow:hidden}body{height:100%!important;min-height:0!important}
-        body[data-np-limit=unknown] #limit{display:none!important}
-        .np-blind{position:absolute;z-index:6;top:0;bottom:0;width:calc(110*var(--u));pointer-events:none;color:#ffb54e;--np-glow:255,181,78}.np-blind[hidden]{display:none}.np-blind[data-level=warn]{color:#ff5b54;--np-glow:255,60,54}
-        #npBlindLeft{left:0;border-left:calc(12*var(--u)) solid currentColor;background:linear-gradient(90deg,rgba(var(--np-glow),.3),transparent)}
-        #npBlindRight{right:0;border-right:calc(12*var(--u)) solid currentColor;background:linear-gradient(270deg,rgba(var(--np-glow),.3),transparent)}
-        .np-blind svg{position:absolute;top:47%;width:calc(76*var(--u));height:calc(76*var(--u));box-sizing:border-box;padding:calc(10*var(--u));border-radius:calc(20*var(--u));background:rgba(11,17,23,.9);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-        #npBlindLeft svg{left:calc(14*var(--u))}#npBlindRight svg{right:calc(14*var(--u))}
-        [data-panel=camera]:not([data-bare=true]):not([data-portrait=true]) #npBlindRight svg{right:calc(max(var(--edge-x,0px),env(safe-area-inset-right)) + 24*var(--u) + max(68px,104*var(--u)) + 14*var(--u))}
-        @media(prefers-reduced-motion:no-preference){.np-blind[data-level=warn]{animation:np-blind .5s steps(2,jump-none) infinite}@keyframes np-blind{from{opacity:1}to{opacity:.45}}}
-        #npTires{background:var(--panel);border:0;color:inherit;font:inherit;pointer-events:auto;border-radius:calc(20*var(--u));padding:calc(8*var(--u)) calc(20*var(--u));min-height:max(44px,calc(50*var(--u)));display:grid;grid-template-columns:auto auto auto;align-items:center;gap:0 calc(16*var(--u));font-size:calc(22*var(--u));text-align:right}#npTires[hidden]{display:none}
-        #npTires small{grid-row:1/3;color:var(--soft);font-size:calc(19*var(--u))}#npTires b{font-weight:600;line-height:1.25}#npTires b[data-low=true]{color:var(--amber)}body:not(.night) #npTires b[data-low=true]{color:#a34a00}body:not([data-panel=map]) #npTires{display:none}`;
-          document.head.append(style);
-
-          const blind = {};
-          if (!document.getElementById('blindLeft')) {
-            for (const [side, label, path] of [
-              ['Left', '左側盲區有車', 'M13 20v-5l1.5-4h5L21 15v5ZM13 15h8M10 11a6 6 0 0 0-3 5m1-9a10 10 0 0 0-5 8'],
-              ['Right', '右側盲區有車', 'M3 20v-5l1.5-4h5L11 15v5Zm0-5h8m3-4a6 6 0 0 1 3 5M16 7a10 10 0 0 1 5 8']]) {
-              const sign = document.createElement('div');
-              sign.id = 'npBlind' + side; sign.className = 'np-blind'; sign.hidden = true;
-              sign.setAttribute('role', 'img'); sign.setAttribute('aria-label', label);
-              sign.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
-              cab.append(sign); blind[side] = sign;
-            }
-          }
-          let tires = null;
-          const left = document.querySelector('.cab-left');
-          if (left && !document.getElementById('tires')) {
-            tires = document.createElement('button');
-            tires.type = 'button'; tires.id = 'npTires'; tires.hidden = true;
-            tires.setAttribute('aria-label', '胎壓，開啟車況');
-            tires.innerHTML = '<small>胎壓</small><b></b><b></b><b></b><b></b>';
-            tires.onclick = () => { document.querySelector('[data-open=settings]')?.click(); document.querySelector('[data-tab=car]')?.click(); };
-            left.append(tires);
-          }
-
-          function fresh() {
-            return car && now() - carAt <= STALE && !car._sourceInvalid && car.canValid !== false && !car.canTimeout ? car : null;
-          }
-          function draw() {
-            const data = fresh();
-            for (const [side, present, signal] of [['Left', data?.leftBlindspot, data?.leftBlinker], ['Right', data?.rightBlindspot, data?.rightBlinker]]) {
-              if (!blind[side]) continue;
-              blind[side].hidden = present !== true;
-              blind[side].dataset.level = signal === true ? 'warn' : 'on';
-            }
-            if (tires) {
-              const values = ['fl', 'fr', 'rl', 'rr'].map(key => { const n = data?.tpms?.[key]; return typeof n === 'number' && n > 0 && n < 1000 ? Math.round(n * 10) / 10 : NaN; });
-              tires.hidden = !values.some(Number.isFinite);
-              values.forEach((value, i) => {
-                const cell = tires.children[i + 1], text = Number.isFinite(value) ? String(value) : '—';
-                if (cell.textContent !== text) cell.textContent = text;
-                cell.dataset.low = String(value <= values[i ^ 1] * .85);
-              });
-            }
-            document.body.dataset.npLimit = now() - limitAt <= STALE ? 'known' : 'unknown';
-          }
-          draw();
-          setInterval(() => { if (!document.hidden) draw(); }, 100);
-        })();
-        NP26_SIGNS
-        cat > /tmp/np26/test.kt <<'NP26_TEST'
-        package com.jixiexiaoge.drivingassist
-
-        import org.junit.Assert.*
-        import org.junit.Test
-
-        class NpCockpit492326Test {
-            @Test fun opensOnlyThePrivateC4Page() {
-                assertEquals("http://172.20.10.3:7000/cockpit", NpCockpit492326.page("http://172.20.10.3:7000/"))
-                assertEquals("http://192.168.43.7:7000/cockpit", NpCockpit492326.page(" http://192.168.43.7:7000 "))
-                for (bad in listOf(null, "", "http://8.8.8.8:7000/", "https://192.168.1.2:7000/", "http://192.168.1.2:8080/",
-                    "http://192.168.1.2/", "http://10.example.com:7000/", "http://a@192.168.1.2:7000/", "http://192.168.1.999:7000/", "http://172.32.0.1:7000/"))
-                    assertNull(bad, NpCockpit492326.page(bad))
-            }
-            @Test fun staysOnTheSameDevice() {
-                val page = "http://172.20.10.3:7000/cockpit"
-                assertTrue(NpCockpit492326.isCockpit(page, page))
-                assertTrue(NpCockpit492326.isCockpit(page, "$page?classic=1"))
-                assertTrue(NpCockpit492326.sameDevice(page, "http://172.20.10.3:7000/api/x"))
-                assertFalse(NpCockpit492326.isCockpit(page, "http://172.20.10.3:7000/"))
-                assertFalse(NpCockpit492326.sameDevice(page, "http://172.20.10.4:7000/cockpit"))
-                assertFalse(NpCockpit492326.sameDevice(page, "carrotassist://app/menu"))
-                assertFalse(NpCockpit492326.sameDevice(page, "about:blank"))
-                assertFalse(NpCockpit492326.sameDevice(page, null))
-            }
-            @Test fun explainsAnUnsupportedC4() {
-                assertTrue(NpCockpit492326.httpFailure(404).contains("Tony"))
-                assertTrue(NpCockpit492326.httpFailure(500).contains("500"))
-            }
-        }
-        NP26_TEST
-        cat > /tmp/np26/patch.py <<'NP26_PATCH'
-        from pathlib import Path
-        import re, xml.etree.ElementTree as ET
-        SRC=Path('/tmp/np26')
-        root=Path('app/src/main'); base=root/'java/com/jixiexiaoge/drivingassist'
-        p=base/'TaiwanDashActivity.kt'; s=p.read_text(encoding='utf-8')
-        def one(old,new):
-            global s
-            assert s.count(old)==1,(s.count(old),old[:90])
-            s=s.replace(old,new)
-        one('        action("收合選單 ›"){}\n','        action("收合選單 ›"){}\n        action("Formosa 座艙"){npOpenCockpit26()}\n')
-        one('        action("📷 C4 影像、胎壓與連線") { showCarrotControls() }\n','        action("📷 C4 影像、胎壓與連線") { showCarrotControls() }\n        action("🚘 Formosa 座艙（C4 需為 Tony 版）") { npOpenCockpit26() }\n')
-        one('    private fun connectCarrot() {\n','''    // v4.9.23.26: opens the cockpit page served by the C4. This app writes no C4 parameter.
-            private fun npOpenCockpit26() {
-                if (NpCockpit492326.page(getCarrotAddress()) == null) {
-                    Toast.makeText(this, "請先設定 C4 IP", Toast.LENGTH_LONG).show()
-                    editCarrotAddress()
-                    return
-                }
-                // Only one screen can hold the C4 live camera. onResume() connects this one again.
-                if (cameraLive) { carrot.stopLoading(); carrot.loadUrl("about:blank") }
-                startActivity(Intent(this, NpCockpitActivity492326::class.java)
-                    .putExtra(NpCockpitActivity492326.EXTRA_ADDRESS, getCarrotAddress())
-                    .putExtra(NpCockpitActivity492326.EXTRA_ORIENTATION, requestedOrientation))
-            }
-            private fun connectCarrot() {
-        ''')
-        one('NaviPilot Taiwan 4.9.23.24 | 全部診斷 Log','NaviPilot Taiwan 4.9.23.26 | 全部診斷 Log')
-        p.write_text(s,encoding='utf-8')
-        (base/'NpCockpit492326.kt').write_text((SRC/'cockpit.kt').read_text(encoding='utf-8'),encoding='utf-8')
-        (root/'assets/np_cockpit_signs26.js').write_text((SRC/'signs.js').read_text(encoding='utf-8'),encoding='utf-8')
-        t=Path('app/src/test/java/com/jixiexiaoge/drivingassist/NpCockpit492326Test.kt'); t.parent.mkdir(parents=True,exist_ok=True)
-        t.write_text((SRC/'test.kt').read_text(encoding='utf-8'),encoding='utf-8')
-        m=Path('app/src/debug/AndroidManifest.xml'); t=m.read_text(encoding='utf-8')
-        anchor='        <service android:name="com.jixiexiaoge.drivingassist.TaiwanDashListener"'
-        assert t.count(anchor)==1
-        t=t.replace(anchor,'        <activity android:name="com.jixiexiaoge.drivingassist.NpCockpitActivity492326" android:exported="false" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|keyboard|keyboardHidden|navigation|uiMode" />\n'+anchor)
-        m.write_text(t,encoding='utf-8')
-        g=Path('app/build.gradle.kts'); t=g.read_text(encoding='utf-8')
-        assert t.count('versionName = "4.9.23.24-mapbox-full-test"')==1
-        t=t.replace('versionName = "4.9.23.24-mapbox-full-test"','versionName = "4.9.23.26-formosa-cockpit-test"')
-        t,n=re.subn(r'versionCode = (\d+)',lambda x:'versionCode = '+str(int(x[1])+2),t,count=1); assert n==1
-        g.write_text(t,encoding='utf-8')
-        for f in (root/'res/values/strings.xml',m):
-            t=f.read_text(encoding='utf-8'); assert t.count('4.9.23.24')==1,f
-            t=t.replace('4.9.23.24','4.9.23.26'); ET.fromstring(t); f.write_text(t,encoding='utf-8')
-        print('PASS v26 Formosa cockpit screen; earlier features kept')
-        NP26_PATCH
-        python3 /tmp/np26/patch.py
+        file=$(mktemp)
+        base64 -d <<'NP_PACKED26' | gzip -dc > "$file"
+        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
+        NP_PACKED26
+        printf "%s  %s\n" "d6c060cef174db6a213cf6da78e754d6221f287606ca7be7591345544021a38c" "$file" | sha256sum -c -
+        bash -n "$file"
+        bash --noprofile --norc -e -o pipefail "$file"
+        rm -f "$file"
     - name: Compile signed v4.9.23.26 APK (keep original toolchain and retry)
       shell: bash
       run: |
