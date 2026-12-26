@@ -49,3 +49,13 @@
 - 依原版 carrot-wip 最新 navigation.py 實作 GET /api/navigation/destination、GET /api/navigation/search、確認後 POST destination、確認後 DELETE destination。僅私有 IPv4 LAN HTTP 7000、無 redirect、單次請求不自行重送；POST 後 GET readback 核對座標，通過才清除獨立路線。C4 原版目前將目的地置於 RAM，行程結束／重啟可能清除；不用 APK 偽造 Navi v2 session。只操作目的地，不改車控、最低速、ATC/NOO 參數。外部導航可能優先；實際 ATC/NOO、減速與車型支援仍待確認。
 - 保留 v23 原版 PNG 比例、環車雷達、AI、TPMS、BSM、車道、獨立地圖及診斷。匯出新增第 06 節，不含目的地、座標、金鑰；key_configured 不代表金鑰有效，map_ready 不代表 NOO 或控制啟動。舊 C4 若沒有同 API，切回原有獨立導航或原版 Web 操作。
 - 已通過本機 YAML／Bash/Python 語法、既有步驟保留及 GitHub blob SHA 核對；Android 編譯、新增 Kotlin protocol/privacy unit tests、簽章／版本／AI 與離線 DB assets 檢核、APK 和獨立 DB artifact 上傳全部通過。正確 run：https://github.com/thomas791122-spec/navipilot/actions/runs/51355310943 （success）；不要下載舊 run 51355137060。下載 APK 壓縮包：https://github.com/thomas791122-spec/navipilot/actions/runs/51355310943/artifacts/17672507285 （125243617 bytes，2027-01-06 22:27 台灣時間到期）。v23 是已成功的回退版本。實車驗證不可省略。
+
+## 4.9.23.27 — Tony 版 Formosa 座艙作為主畫面（2026-12-26）
+- workflow `.github/workflows/NaviPilot_v492327_Formosa_Main_Test.yml`，由 v24 的步驟重建，最後一步加入本版；取代 4.9.23.26（同日、獨立 Activity 的初版，建置成功、未實車驗證）的做法，不需要先套 26。未包含 4.9.23.25「保留分享目的地」修正（該檔未進 repo）。
+- 需要 C4 為 `TonyBinheWu/sunnypilot` carrot-wip（以 79bbc5e 的 `/cockpit` 介面 23 為準）；原版 carrot-wip 沒有 `/cockpit`，會顯示說明並可返回傳統畫面。
+- `NpCockpit492327.kt`：座艙網頁疊在 `TaiwanDashActivity` 上，Activity 留在前景，GPS、語音、地圖分享與 C4 斷線計時照常運作。只允許私有 IPv4、埠 7000。座艙開啟時原 Carrot WebView 為 about:blank，因此 AI 辨識與本機 360° 雷達要回傳統畫面使用。
+- `assets/np_cockpit_signs27.js`：在座艙頁加入 3D／鏡頭與地圖並排、可拖曳比例、左右對調、胎壓、盲點提示、未知速限隱藏，以及設定內的 NaviPilot 分頁。只讀取頁面已收到的資料，不新增連線、不寫 C4 參數。分頁按鈕以 `navipilot://名稱` 交給 App，僅接受座艙主頁的實際點按。
+- 導航目的地沿用 v24 的確認流程與 `/api/navigation/destination`，座艙地圖讀同一目的地。
+- 開啟 App 預設進座艙，可在「設定 → NaviPilot → 開啟 App 時顯示」改回傳統畫面。
+- GitHub 拒絕超過 512 KB 的 workflow（26 的第一次提交因此失敗）。27 將 9 個舊步驟改為 gzip+base64 存放，內容以 SHA-256 核對、文字不變。
+- 已驗證：本機重放全部步驟、單元測試、以 Tony 原始網頁和模擬車況測試版面。待驗證：Android 車機顯示與觸控、C4 鏡頭串流交接、實車胎壓與盲點資料、長時間執行的記憶體與溫度。
