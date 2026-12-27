@@ -90,3 +90,14 @@
 - 診斷 Log 第 03 節新增 `cockpit_limit`、`near`、`position`（c4／device_gps／no_position），不含座標。
 - 12 個舊步驟和本版步驟改用 xz+base64 存放並核對 SHA-256，檔案 507,494 bytes。
 - Actions https://github.com/thomas791122-spec/navipilot/actions/runs/52053346290 已 success；簽章憑證與 v28 相同，可直接覆蓋安裝。APK SHA-256 `affb741b579ffe3a4f731c69d4e9031fcfac959bd4e80b024552be0547bbbcc8`。
+
+## 4.9.23.30 — Google 地址先查座標、搜尋框可輸入座標（2026-12-27）
+- workflow `.github/workflows/NaviPilot_v492330_Formosa_Google_Test.yml`，由 v24 的步驟重建，取代 29 的最後一步；28、29 的功能全部保留。
+- 原因：C4 的搜尋是離線 OSM（`places.py`），沒收錄的門牌與店家找不到，或只列出同側最近的號碼；搜尋文字會去掉逗號與小數點，因此座標變成一串數字，一定找不到。另外 iPhone 分享的 Google 短網址展開後是 `/maps?q=地址&ftid=…`，沒有座標，28、29 只能把文字交給同一個離線搜尋。
+- 分享／貼上：連結沒有座標時，先把地址交給 Android 系統地理編碼（`Geocoder`，限臺灣範圍，8 秒逾時）。`sameHouse` 核對區、路、段、巷、弄、號、之號全部相同才視為同一戶，直接進路線比較；否則列成清單讓使用者選，不自動選。C4 自己有完全相符的門牌時以 C4 為準。裝置沒有服務或查詢失敗時，照 28 的方式用 C4 搜尋。
+- 圖釘連結 `/maps/search/緯度,+經度` 現在讀得到座標。
+- 座艙搜尋框：可直接輸入座標（小數或度分秒，順序相反、全形也可；限臺灣範圍）。C4 沒有完全相符的結果時，搜尋框下方出現「用 Google 再找」，按下後才把文字送出；輸入 Google 連結時改為「開啟這個 Google 連結」。外掛：`assets/np_cockpit_signs30.js`，網頁與 App 之間用 `navipilot://google`、`window.__npAsked()`、`window.__npFound()`。
+- 仍須按導航頁的「開始導航」才會設定目的地；不寫任何 C4 車輛參數。
+- 隱私：分享、貼上，或按下「用 Google 再找」的文字會交給 Android 的地理編碼服務（有 Google 服務的裝置由 Google 回答）。一般搜尋不外送。診斷 Log 只記錄筆數（`SHARE_GOOGLE`、`SEARCH_GOOGLE`），不含地址與座標。
+- 檔案大小：15 個舊步驟和本版步驟改用 xz+base85 存放並核對 SHA-256，內容不變，檔案 506,430 bytes。
+- 已驗證：單元測試、Tony `33d702f` 導航頁的操作測試（輸入座標、Google 按鈕、清單、七種分享情況、四種畫面尺寸）、28／29 的畫面回歸測試、本機重放全部步驟。**待驗證：** Android 車機上的 `Geocoder` 是否可用與結果準確度、從 Google 地圖分享、實車導航。
