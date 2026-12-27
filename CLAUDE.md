@@ -340,6 +340,7 @@ Jetlink角标使用与右上角ModePill一致的浅色胶囊、细描边、字�
 **台湾版（NaviPilot Taiwan）**：由`.github/workflows/NaviPilot_v*.yml`在GitHub Actions重放历史补丁后构建并签名，
 不直接修改`app/src`；入口为`TaiwanDashActivity`，当前主画面为Tony版C4的`/cockpit`（4.9.23.27起），
 4.9.23.28起Google地图分享／剪贴板地址交给座舱自己的`/navigation`页，由该页按钮开始导航。
+4.9.23.29起C4没有限速时，座舱用App内离线道路库按位置显示限速（`NpRoadLimit492329`），仅显示，不发送给C4。
 workflow须小于512KB。版本、验证状态和待办见`NAVIPILOT_PROJECT_HANDOFF.md`，下方命令仅适用于原始App。
 
 
