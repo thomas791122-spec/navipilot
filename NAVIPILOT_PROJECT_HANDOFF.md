@@ -89,3 +89,4 @@
 - 驗證：以真實道路資料模擬行車（車速 1 Hz 取樣、定位誤差 4 m），App 程式對 23,209 個位置的結果：有標示的國道快速道路正確 88.5%、錯誤 0.09%；一般道路正確 96%、錯誤 0.2%；匝道正確 63%、錯誤 0；其餘為空白。「正確」是指與 OSM 標示相同，不是與現場標誌相同。推估規則以隱藏已知標示的方式驗證，約 98–99% 相同，約 1% 偏高。另有單元測試，並以 Tony 新舊兩版網頁和模擬資料測試顯示。待驗證：車機與實車。
 - 診斷 Log 第 03 節新增 `cockpit_limit`、`near`、`position`（c4／device_gps／no_position），不含座標。
 - 12 個舊步驟和本版步驟改用 xz+base64 存放並核對 SHA-256，檔案 507,494 bytes。
+- Actions https://github.com/thomas791122-spec/navipilot/actions/runs/52053346290 已 success；簽章憑證與 v28 相同，可直接覆蓋安裝。APK SHA-256 `affb741b579ffe3a4f731c69d4e9031fcfac959bd4e80b024552be0547bbbcc8`。
