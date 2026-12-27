@@ -141,3 +141,4 @@
 - Tony `98129fa`（12/27 15:49）新增「座艙 APP 有新版」提示，只對他自己的 APP（頁面有 `#carrot-cockpit-viewport`）顯示，本 App 不會出現。
 - 使用者確認（12/27）：C4「車機顯示」由「攝影機」改為 3D 類畫面後，座艙出現旁車。兩者共用 `DrivingSceneView`，要分開只能由 Tony 改 C4 端。
 - 已驗證：Tony 新舊兩版網頁、三種畫面尺寸、左右兩種配置、九個分割位置（同一測試在 32 會失敗）、28–32 的回歸測試、本機重放全部步驟。**待驗證：** 使用者手機。
+- Actions https://github.com/thomas791122-spec/navipilot/actions/runs/52081045048 已 success；簽章憑證與 v32 相同，可直接覆蓋安裝。APK SHA-256 `27e9ca347af9b4751ebe6556ea67af0669bba42e795e96e19979110b55734984`。
