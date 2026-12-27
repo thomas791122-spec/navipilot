@@ -346,6 +346,8 @@ Jetlink角标使用与右上角ModePill一致的浅色胶囊、细描边、字�
 4.9.23.32起修正3D反复消失的根源：旧地图页`npMapDiag49910`每2秒新建一个WebGL上下文，所有WebView共用同一渲染进程，超出Android上限时最旧的座舱3D／地图被踢掉；此类探测只做一次并立即释放，禁止在定时器里新建WebGL上下文。
 旧NaviPilot画面的C4影像改开`/?np=1`（12/23起C4根网址默认进入简化首页）。`npHub32`为三个画面（新座舱、Tony旧座舱`/cockpit?classic=1`、NaviPilot）共用的切换菜单，`npRecords32`为唯一的纪录与诊断入口，新增纪录项目应并入`npExportAll32`。
 4.9.23.33起座舱分割线`#npLine`放在`#scenePane`之后、`.cab-stage`之前且不设z-index，须始终在按钮列、行程列和卡片之下。
+4.9.23.34起新座舱记录「什么压住车速」：巡航启用时外挂每秒只读一次C4的`GET /api/planner/status`（不带`display=1`），配合页面已收到的`carState/carControl/selfdriveState/radarState`；
+文字经`__npRoad`的`speed`交给App，由`NpSpeedLog34`存本机文件（约400KB，不含坐标），并入`npExportAll32`第11节。只读、只显示，不改车速、不写C4参数；原因名称须与Tony的规划器一致。
 workflow须小于512KB。版本、验证状态和待办见`NAVIPILOT_PROJECT_HANDOFF.md`，下方命令仅适用于原始App。
 
 
