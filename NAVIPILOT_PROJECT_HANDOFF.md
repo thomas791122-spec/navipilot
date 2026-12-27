@@ -115,3 +115,20 @@
 - 診斷 Log 新增 `COCKPIT_3D_REBUILT count=… why=lost／failed／return`、`COCKPIT_MAP_SURFACE_LOST`（需已同意道路資料，沿用同一個 0.75 秒查詢）。
 - 已驗證：Tony 新舊兩版網頁各 11 項測試（強制收回、繪製出錯、進出背景、其他頁面不受影響、沒有 WebGL 時不會一直重試）、28–30 的回歸測試、單元測試、本機重放全部步驟。**待驗證：** 使用者手機上的長時間使用；影片無法分辨是被收回還是繪製出錯，要看 Log 的 `why`。
 - Actions https://github.com/thomas791122-spec/navipilot/actions/runs/52070442692 已 success；簽章憑證與 v30 相同，可直接覆蓋安裝。APK SHA-256 `2a2c852f5e662d12309a6fc72d06ac2e0fbf3947966057d63440e5f625dee141`。
+
+## 4.9.23.32 — 3D 反覆消失的根源、介面切換、紀錄集中（2026-12-27）
+- workflow `.github/workflows/NaviPilot_v492332_Formosa_3D_Fix_Test.yml`，由 v24 的步驟重建，取代 31 的最後一步；28–31 的功能保留。
+- 使用者影片（12/27 14:5x，v31）：53 秒內 3D 不見兩次，至少 11.6 秒和 24.5 秒；使用者的 Log 全部是 `why=lost`，地圖也同時或輪流被收回，約每 8–60 秒一次。
+- **根源在本 App**：舊地圖頁 `tw_dashboard_map.html` 的 `npMapDiag49910` 每 2 秒新建一個 canvas 並取得 WebGL，只為了在地圖紀錄寫「WebGL=true」。所有 WebView 共用一個 renderer，Android 的 WebGL 上下文數量有上限，滿了就收回最舊的，也就是座艙的 3D 和地圖，要等垃圾回收才還回來。
+- 重現（Chrome，上限 8 個，Tony `33d702f` 座艙＋App 的舊地圖頁）：修正前 75 秒內 6 次收回／恢復，瀏覽器訊息 `Too many active WebGL contexts. Oldest context will be lost.`；修正後 120 秒 0 次。
+- 修正：
+  1. WebGL 檢查只做一次，做完立即釋放。
+  2. 31 的重試間隔會加倍到 30 秒，造成「一大下」；現在 0.4 秒開始，被收回時最長 3 秒。繪製出錯或沒有 WebGL 時仍最長 30 秒。
+  3. 沒有 3D 超過 0.7 秒時顯示「3D 畫面恢復中，請看前方」，底色改用道路顏色。
+- 舊 NaviPilot 畫面沒有 C4 影像：C4 從 12/23（`de936ae`）起，根網址沒有指定起始頁時開簡化首頁（`management_route.js`），影像區是隱藏的。改開 `/?np=1` 後與以前相同。
+- 介面切換：座艙下方工具列最右邊新增「介面」；Tony 舊座艙和 NaviPilot 畫面的左側有「☰ 介面」。三個畫面共用同一個選單 `npHub32`：新座艙、Tony 舊座艙（`/cockpit?classic=1`）、NaviPilot，加上紀錄、Google 地圖、貼上地址、C4 位址、開 App 進哪個畫面、退出。
+- 紀錄與診斷集中在 `npRecords32`：分享全部紀錄（一個檔案，新增程式紀錄、GPS 精度、地圖載入、裝置與 WebView 版本）、看最近紀錄、行程紀錄開關、清除、各單項檢查。控制中心原本分散的六個診斷項目併入這裡。
+- 程式紀錄由 6,000 字增為約 40,000 字，匯出時顯示日期時間；有良好 GPS 時不再每 20 秒記一次網路定位。新增 `COCKPIT_3D_LOST`、`COCKPIT_3D_BACK … after_ms=`、`COCKPIT_GL`（瀏覽器自己的 WebGL 訊息）、`SCREEN 0／1／2`。
+- 旁車顯示（查證結果，未改）：座艙的旁車來自雷達和 C4 自己 CPU 執行的 `sceneobjectd`，不是外接 GPU。C4 的「車機顯示」（`DrivingSceneView`）設為「攝影機」時該程序不執行，座艙就沒有鏡頭辨識的旁車；CPU 忙時約 1–2 秒才更新一次。
+- 檔案大小：8 個原本用 gzip+base64 存放的舊步驟改用 xz+base85，腳本內容與原本的 SHA-256 不變，檔案 503,732 bytes。
+- 已驗證：上述重現測試、Tony 新舊兩版網頁的 3D 恢復測試、四種畫面尺寸的「介面」按鈕測試、28–31 回歸測試、單元測試、本機重放全部步驟。**待驗證：** 使用者手機上的長時間使用、原生選單的外觀、舊畫面影像、Tony 舊座艙的內嵌頁面。

@@ -2,7 +2,7 @@
 
 本倉庫是 [jixiexiaoge/navipilot](https://github.com/jixiexiaoge/navipilot) 的台灣修改版，在 Android 車機上顯示 comma 的座艙、3D、鏡頭與地圖。
 
-- **目前版本：** 4.9.23.31（測試版，尚未完成實車驗證）
+- **目前版本：** 4.9.23.32（測試版，尚未完成實車驗證）
 - **需求：** Android 12 以上；comma 安裝 [TonyBinheWu/sunnypilot](https://github.com/TonyBinheWu/sunnypilot/tree/carrot-wip) 的 carrot-wip
 - **下載：** [Actions 頁面](https://github.com/thomas791122-spec/navipilot/actions)最新一次成功的建置
 - **安全：** 盲點、胎壓、速限僅供參考，駕駛人須全程注意路況
