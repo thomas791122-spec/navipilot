@@ -76,3 +76,4 @@
 - 不寫入 C4 車輛參數，不改速度、轉向或限速來源。
 - 12 個舊步驟以 gzip+base64 存放並核對 SHA-256，檔案 505,069 bytes。
 - 已驗證：本機重放全部步驟、單元測試、以 Tony 新舊兩版原始網頁和模擬資料測試（鏡頭畫面與原版逐像素相同）。待驗證：Android 車機上的分享、剪貼簿、日夜切換、長時間執行，以及實車。
+- Actions https://github.com/thomas791122-spec/navipilot/actions/runs/52047059566 已 success；簽章憑證與 v27 相同，可直接覆蓋安裝。APK SHA-256 `c773754bbe0dcada7f866c6c704d25132c4cecab39b6072886364babc1a4ff24`。
