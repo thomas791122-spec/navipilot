@@ -60,3 +60,19 @@
 - GitHub 拒絕超過 512 KB 的 workflow（26 的第一次提交因此失敗）。27 將 9 個舊步驟改為 gzip+base64 存放，內容以 SHA-256 核對、文字不變。
 - Actions https://github.com/thomas791122-spec/navipilot/actions/runs/51932468119 已 success：編譯、單元測試、簽章／版本／AI 與離線 DB 檢核、artifact 上傳全部通過；簽章憑證與 v24 相同。
 - 已驗證：本機重放全部步驟、單元測試、以 Tony 原始網頁和模擬車況測試版面。待驗證：Android 車機顯示與觸控、C4 鏡頭串流交接、實車胎壓與盲點資料、長時間執行的記憶體與溫度。
+
+## 4.9.23.28 — 配合 Tony 12/27 新座艙、修正畫面消失、Google 地點接上 C4 導航（2026-12-27）
+- workflow `.github/workflows/NaviPilot_v492328_Formosa_Navi_Test.yml`，同樣由 v24 的步驟重建，取代 27 的最後一步。類別名稱與偏好鍵沿用 27（`NpCockpit492327`、`np_cockpit_auto_27`、`np_cockpit_state_27`），舊設定會保留。
+- C4 端：Tony 在 2026-12-27 重寫座艙網頁與導航（carrot-wip `0d248e3`，以 `a992480` 測試）。他的 APK 原始碼仍為 0.8.7／versionCode 23。27 的外掛是依 `79bbc5e` 寫的。28 兩種頁面都支援。
+- 找到的「畫面消失又出現」來源與修正（未能在車上重現，無法確定使用者遇到的是哪一個）：
+  1. Activity 未宣告 `uiMode`、`density`、`fontScale`、`screenLayout`、`keyboard` 等，車機切換日夜模式時會整個重建 → 已加入 `configChanges`。
+  2. Activity 為 standard，從 Google 地圖分享會再開一個 NaviPilot → 改為 `singleTask`。
+  3. 所有 WebView 共用一個 renderer，只有座艙處理 `onRenderProcessGone`，其他未處理時 Android 會關閉 App → 全部處理並自動重建；10 分鐘內 3 次則先回傳統畫面。
+  4. 27 在鏡頭畫面並排地圖，點影像時地圖會消失 → 鏡頭／實況不再分割，完全照 Tony 原樣。3D 與地圖並排、可拖曳比例保留。
+- 診斷 Log 新增 `ACTIVITY_RECREATED`、`CONFIG_CHANGED`、`WEB_RENDERER_GONE`、`COCKPIT_LOAD_ERROR`、`COCKPIT_HTTP`、`COCKPIT_RENDERER_GONE`、`COCKPIT_OPEN`、`SHARE_TO_COCKPIT`，再次發生時用來判斷原因。
+- 導航：新版 `/api/navigation/destination` 不再回傳 `key_configured`（改為離線 OSM 的 `route_state`、`data`），27 以前因此拒絕送出目的地 → `NpPaidNav492324.status` 支援新舊兩種。新版座艙的搜尋框唯讀、只接受自己的鍵盤，無法貼上 → 導航頁加入「從 Google 地圖選」「貼上地址或連結」。
+- 分享或貼上的地點交給座艙的導航頁（`window.__npGo`）：座標直接比較路線，文字依「地址優先、名稱其次」用 C4 的離線搜尋。必須按該頁的「開始導航」才會設定目的地。行駛中保留目的地，停車後才開啟。舊頁面或傳統畫面仍用原本的確認視窗。C4 需先下載一次導航資料（約 200 MB）。
+- 胎壓：新版頁面已有胎壓卡片，27 會重複顯示 → 預設只在左上角顯示一份，可改用卡片；修正外掛會中斷「編輯卡片位置」的問題，拖曳過胎壓卡片後自動改用卡片位置。盲點改用 Tony 自己的顯示。
+- 不寫入 C4 車輛參數，不改速度、轉向或限速來源。
+- 12 個舊步驟以 gzip+base64 存放並核對 SHA-256，檔案 505,069 bytes。
+- 已驗證：本機重放全部步驟、單元測試、以 Tony 新舊兩版原始網頁和模擬資料測試（鏡頭畫面與原版逐像素相同）。待驗證：Android 車機上的分享、剪貼簿、日夜切換、長時間執行，以及實車。
