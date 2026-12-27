@@ -345,6 +345,7 @@ Jetlink角标使用与右上角ModePill一致的浅色胶囊、细描边、字�
 4.9.23.31起座舱3D的WebGL画面被系统收回或绘制出错时由外挂自动重建，并释放页面遗留的旧WebGL上下文；胎压>=120psi（如255）视为尚无数据。
 4.9.23.32起修正3D反复消失的根源：旧地图页`npMapDiag49910`每2秒新建一个WebGL上下文，所有WebView共用同一渲染进程，超出Android上限时最旧的座舱3D／地图被踢掉；此类探测只做一次并立即释放，禁止在定时器里新建WebGL上下文。
 旧NaviPilot画面的C4影像改开`/?np=1`（12/23起C4根网址默认进入简化首页）。`npHub32`为三个画面（新座舱、Tony旧座舱`/cockpit?classic=1`、NaviPilot）共用的切换菜单，`npRecords32`为唯一的纪录与诊断入口，新增纪录项目应并入`npExportAll32`。
+4.9.23.33起座舱分割线`#npLine`放在`#scenePane`之后、`.cab-stage`之前且不设z-index，须始终在按钮列、行程列和卡片之下。
 workflow须小于512KB。版本、验证状态和待办见`NAVIPILOT_PROJECT_HANDOFF.md`，下方命令仅适用于原始App。
 
 
