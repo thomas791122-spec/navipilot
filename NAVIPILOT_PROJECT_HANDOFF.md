@@ -101,3 +101,4 @@
 - 隱私：分享、貼上，或按下「用 Google 再找」的文字會交給 Android 的地理編碼服務（有 Google 服務的裝置由 Google 回答）。一般搜尋不外送。診斷 Log 只記錄筆數（`SHARE_GOOGLE`、`SEARCH_GOOGLE`），不含地址與座標。
 - 檔案大小：15 個舊步驟和本版步驟改用 xz+base85 存放並核對 SHA-256，內容不變，檔案 506,430 bytes。
 - 已驗證：單元測試、Tony `33d702f` 導航頁的操作測試（輸入座標、Google 按鈕、清單、七種分享情況、四種畫面尺寸）、28／29 的畫面回歸測試、本機重放全部步驟。**待驗證：** Android 車機上的 `Geocoder` 是否可用與結果準確度、從 Google 地圖分享、實車導航。
+- Actions https://github.com/thomas791122-spec/navipilot/actions/runs/52067865255 已 success；簽章憑證與 v29 相同，可直接覆蓋安裝。APK SHA-256 `1fe0c8363ced79dd0dde541996ec11956ca037ad52bdf03f58e1ddf5960350a6`。
