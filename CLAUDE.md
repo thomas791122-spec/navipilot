@@ -348,6 +348,8 @@ Jetlink角标使用与右上角ModePill一致的浅色胶囊、细描边、字�
 4.9.23.33起座舱分割线`#npLine`放在`#scenePane`之后、`.cab-stage`之前且不设z-index，须始终在按钮列、行程列和卡片之下。
 4.9.23.34起新座舱记录「什么压住车速」：巡航启用时外挂每秒只读一次C4的`GET /api/planner/status`（不带`display=1`），配合页面已收到的`carState/carControl/selfdriveState/radarState`；
 文字经`__npRoad`的`speed`交给App，由`NpSpeedLog34`存本机文件（约400KB，不含坐标），并入`npExportAll32`第11节。只读、只显示，不改车速、不写C4参数；原因名称须与Tony的规划器一致。
+4.9.23.35起修正：`selfdriveState.personality`在页面里是数字（0积极/1标准/2从容/3更从容），不是名称；测试资料须用同样格式。原因为模型时须同时写明前方有没有车；
+雷达前车的`dPath`与`yRel`同时为0表示原车雷达没有侧向数据，只能写「側向不明」，不得当成在本车道。隧道标记取自`/api/planner/status?display=1`的`light.tunnel`，仅C4显示实景3D时有。
 workflow须小于512KB。版本、验证状态和待办见`NAVIPILOT_PROJECT_HANDOFF.md`，下方命令仅适用于原始App。
 
 
