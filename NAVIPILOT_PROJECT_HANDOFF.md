@@ -208,3 +208,17 @@
 - 查過 Tony `a407a05` 的程式：沒有綠燈起步規則。前方沒車時，駕駛模型不再要求停車後才會放開煞車；Hyundai 的 `startingState` 為關，放開後沒有額外的起步力道。DEC 與風格加速在停住時不作用。`3dac9bd` 的定速規則只給 Custin，不含 Tucson。
 - 不做：由 App 代為起步或送出加速。
 - Actions https://github.com/thomas791122-spec/navipilot/actions/runs/52259529340 已 success；簽章憑證與 v36 相同，可直接覆蓋安裝。APK SHA-256 `de7a9e6eba4a59592d3a4b1c5f1b11897849bc3529e0777089a475c2ddde06a9`。已驗證：Tony 新舊兩版網頁的模擬起步（綠燈不動、力道太小、C4 自己起步、駕駛踩油門、前車離開、原車 AUTO HOLD、C4 未啟用）、28–36 的回歸測試、單元測試、本機重放全部步驟。**待驗證：** 使用者手機與實際路口。
+
+## 4.9.23.38 — 傳 rlog 給 Tony（2026-12-28）
+- workflow `.github/workflows/NaviPilot_v492338_Formosa_Rlog_Test.yml`，由 v24 的步驟重建，取代 37 的最後一步；37 的功能全部保留。4.9.23.33 仍是使用者指定的保留版。
+- 起因：Tony 用 C4 自己錄的 rlog 找問題，和手機 App 的紀錄不同。使用者希望把這個獨立出來方便分享，自己看的紀錄維持不變。
+- 入口：介面 → 紀錄與診斷 → 傳 rlog 給 Tony。原有按鈕、內容與「分享全部紀錄」都不變。
+- 流程（`NpRlog38.kt`）：
+  1. 讀 C4 的 `GET /api/dashcam/routes`，列出最近的片段（一段約 1 分鐘），並用手機紀錄標出「沒起步、停車、重減速、上不去定速」。最近一次「等待」和前一分鐘會先勾好。
+  2. `POST /api/dashcam/upload/summary` 取得大小，確認畫面寫明內容與去處。
+  3. 按「傳送」才呼叫 `POST /api/dashcam/upload/start`，每秒查一次 `upload/job`，可取消，也可先收起來。
+  4. 完成後把手機紀錄的幾行、目前設定（`GET /api/params_bulk`，唯讀）和 C4 回傳的 `# Carrot Dashcam Upload` 原文合成一段，用系統分享。最後一次結果會留著，可再分享。
+- 限制：一次最多 10 段；GPS 車速高於約 5 km/h 時不能用；設定是傳送當下的值，不是事件發生時的值。
+- 隱私：檔案含前方影像、行車位置與識別碼，由 C4 傳到它設定的伺服器；Tony 的程式會同時通知開發者 Discord。App 不會自動上傳。
+- 另外：C4 走「照定速開」的新規則時（`longitudinalMode` 為 `acc`），車速紀錄每行最後會多「照定速開」，方便比較。
+- workflow：再把六個舊步驟改用較省空間的打包，腳本內容不變並核對 SHA-256；目前約 506 KB。
