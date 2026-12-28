@@ -350,6 +350,8 @@ Jetlink角标使用与右上角ModePill一致的浅色胶囊、细描边、字�
 文字经`__npRoad`的`speed`交给App，由`NpSpeedLog34`存本机文件（约400KB，不含坐标），并入`npExportAll32`第11节。只读、只显示，不改车速、不写C4参数；原因名称须与Tony的规划器一致。
 4.9.23.35起修正：`selfdriveState.personality`在页面里是数字（0积极/1标准/2从容/3更从容），不是名称；测试资料须用同样格式。原因为模型时须同时写明前方有没有车；
 雷达前车的`dPath`与`yRel`同时为0表示原车雷达没有侧向数据，只能写「側向不明」，不得当成在本车道。隧道标记取自`/api/planner/status?display=1`的`light.tunnel`，仅C4显示实景3D时有。
+4.9.23.36起另记录`號誌/路口/停車`：灯色取自同一回应的`signalLamp`/`signalHeads`（C4每1–2秒才看一次画面，会漏认），停车比较`modelV2`预计剩余距离与车速积分的实际距离；
+C4没有停止线位置，不得把灯距或模型终点当成停止线距离，也不得由App发送减速或加速。
 workflow须小于512KB。版本、验证状态和待办见`NAVIPILOT_PROJECT_HANDOFF.md`，下方命令仅适用于原始App。
 
 
