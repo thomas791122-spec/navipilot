@@ -352,6 +352,7 @@ Jetlink角标使用与右上角ModePill一致的浅色胶囊、细描边、字�
 雷达前车的`dPath`与`yRel`同时为0表示原车雷达没有侧向数据，只能写「側向不明」，不得当成在本车道。隧道标记取自`/api/planner/status?display=1`的`light.tunnel`，仅C4显示实景3D时有。
 4.9.23.36起另记录`號誌/路口/停車`：灯色取自同一回应的`signalLamp`/`signalHeads`（C4每1–2秒才看一次画面，会漏认），停车比较`modelV2`预计剩余距离与车速积分的实际距离；
 C4没有停止线位置，不得把灯距或模型终点当成停止线距离，也不得由App发送减速或加速。
+4.9.23.37起再记录`等待/起步`：可以走却没动时C4的要求加速度与模型10秒内想走的距离，起步时分辨C4自己走或驾驶踩油门；`selfdriveState.enabled`仍为真而`carControl.longActive`为假即视为驾驶踩油门，同样只读，App不得代为起步。
 workflow须小于512KB。版本、验证状态和待办见`NAVIPILOT_PROJECT_HANDOFF.md`，下方命令仅适用于原始App。
 
 
