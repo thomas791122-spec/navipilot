@@ -207,3 +207,4 @@
 - 查看位置不變：介面 → 紀錄與診斷 → 紅綠燈與停車，可用「分享這頁」。
 - 查過 Tony `a407a05` 的程式：沒有綠燈起步規則。前方沒車時，駕駛模型不再要求停車後才會放開煞車；Hyundai 的 `startingState` 為關，放開後沒有額外的起步力道。DEC 與風格加速在停住時不作用。`3dac9bd` 的定速規則只給 Custin，不含 Tucson。
 - 不做：由 App 代為起步或送出加速。
+- Actions https://github.com/thomas791122-spec/navipilot/actions/runs/52259529340 已 success；簽章憑證與 v36 相同，可直接覆蓋安裝。APK SHA-256 `de7a9e6eba4a59592d3a4b1c5f1b11897849bc3529e0777089a475c2ddde06a9`。已驗證：Tony 新舊兩版網頁的模擬起步（綠燈不動、力道太小、C4 自己起步、駕駛踩油門、前車離開、原車 AUTO HOLD、C4 未啟用）、28–36 的回歸測試、單元測試、本機重放全部步驟。**待驗證：** 使用者手機與實際路口。
