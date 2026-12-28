@@ -223,3 +223,15 @@
 - 另外：C4 走「照定速開」的新規則時（`longitudinalMode` 為 `acc`），車速紀錄每行最後會多「照定速開」，方便比較。
 - workflow：再把六個舊步驟改用較省空間的打包，腳本內容不變並核對 SHA-256；目前約 506 KB。
 - Actions https://github.com/thomas791122-spec/navipilot/actions/runs/52287289454 已 success；簽章憑證與 v37 相同，可直接覆蓋安裝。APK SHA-256 `bd5793dedeba6c1958c282b7a2c25930f8caa1573f83f44ae8813cd20add2854`。已驗證：用 Tony `ce2ed4d` 的錄影清單與上傳程式在電腦上架假 C4，跑過選片段、傳送、取消、額度用完、沒有網路、別人正在傳、片段還在錄、舊版 C4、連不到 C4（對外上傳換成替身，沒有真的送出）；28–37 的回歸測試、單元測試、本機重放全部步驟。**待驗證：** 使用者手機上的畫面，以及真的 C4 上傳。
+
+## 4.9.23.39 — YouTube Music 與導航王並排（2026-12-28）
+- workflow `.github/workflows/NaviPilot_v492339_Formosa_Music_Test.yml`，由 v24 的步驟重建，取代 38 的最後一步；38 的功能全部保留。4.9.23.33 仍是使用者指定的保留版。
+- 音樂（`NpMusic39.kt`、`np_cockpit_signs39.js`）：
+  - 座艙「音樂」頁最上方顯示封面、歌名、歌手、進度，以及上一首、播放／暫停、下一首、選歌。播放中時，下方「音樂」按鈕的圖示換成封面。
+  - 資料來自 Android 的 `MediaSession`，用 App 原本就會要求的「通知存取」權限。沒有權限時顯示按鈕帶去設定。
+  - 正在播的 App 優先；都沒在播時以 YouTube Music 優先。歌曲仍由 YouTube Music 播放，背景播放需要付費方案。
+  - 選歌單要到 YouTube Music 裡選；YouTube Music 不讓一般 App 讀取歌單。
+  - 原本的「本機音樂」保留在下方，沒有更動。
+- 導航王（`npNaviKing39`）：介面 → 導航王左右並排，用 Android 分割畫面開啟已安裝的導航王 TM、全3D Pro 或全3D。
+  - 沒有找到官方提供給其他 App 的介面，地圖無法放進座艙，路線與速限也不會給本 App 或 C4。
+- workflow：再把六個舊步驟改用較省空間的打包，內容不變並核對 SHA-256；目前約 502 KB。
