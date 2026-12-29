@@ -244,3 +244,4 @@
 - 找不到時說明：要跟 NaviPilot 裝在同一支手機；裝在車機裡的 App，手機打不開。
 - 官方頁面寫 A5i 系列授權給車機廠商使用，不能移到一般手機，所以使用者手機上是否有 3D Plus 尚待確認。
 - 座艙外掛內容與 39 完全相同，只有檔名改成 `np_cockpit_signs40.js`。
+- Actions https://github.com/thomas791122-spec/navipilot/actions/runs/52415686686 已 success；簽章憑證與 v39 相同，可直接覆蓋安裝。APK SHA-256 `d509ee3bcde5a8c3b2099e542370fa95f3e428451e30a676ff55fe0162f8838d`。已驗證：3 項新的單元測試與原有單元測試、本機重放全部步驟、座艙外掛與 39 內容相同。**待驗證：** 使用者手機上的 3D Plus 能否找到、能否進入左右並排。
