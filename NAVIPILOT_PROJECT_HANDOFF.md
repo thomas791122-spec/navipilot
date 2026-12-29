@@ -236,3 +236,11 @@
   - 沒有找到官方提供給其他 App 的介面，地圖無法放進座艙，路線與速限也不會給本 App 或 C4。
 - workflow：再把六個舊步驟改用較省空間的打包，內容不變並核對 SHA-256；目前約 502 KB。
 - Actions https://github.com/thomas791122-spec/navipilot/actions/runs/52317647324 已 success；簽章憑證與 v38 相同，可直接覆蓋安裝。APK SHA-256 `bdbf3802617b7b8210a8e6f50abbdbdf595daef181b251c7640a4d0c2b12687e`。已驗證：Tony `f9cc5de` 與較舊的網頁，在手機橫式、直式、平板上的音樂頁（用假的歌曲資料）、28–38 的回歸測試、單元測試、本機重放全部步驟。**待驗證：** 使用者手機上真的 YouTube Music（封面、按鈕），以及導航王的左右並排。
+
+## 4.9.23.40 — 導航王並排認得 3D Plus（2026-12-29）
+- workflow `.github/workflows/NaviPilot_v492340_Formosa_NaviKing_Test.yml`，由 v24 的步驟重建，取代 39 的最後一步；39 的功能全部保留。4.9.23.33 仍是使用者指定的保留版。
+- 原因：使用者的導航王是 3D Plus（A5i 3D+，車機版），不在 Google Play，也查不到公開的套件名稱；4.9.23.39 只找三個固定名稱，會找不到。
+- 做法（`NpNaviKing40.kt`、`npNaviKing39`、`npNaviKingOpen40`）：看手機上每個 App 的圖示名稱與套件，名稱有「導航王」或 naviking 就算；都沒有時才退回同廠商（kingwaytek）的 App。只有一款直接開，兩款以上跳出選單。找到的套件名稱寫進程式紀錄 `NAVIKING_FOUND`。
+- 找不到時說明：要跟 NaviPilot 裝在同一支手機；裝在車機裡的 App，手機打不開。
+- 官方頁面寫 A5i 系列授權給車機廠商使用，不能移到一般手機，所以使用者手機上是否有 3D Plus 尚待確認。
+- 座艙外掛內容與 39 完全相同，只有檔名改成 `np_cockpit_signs40.js`。
