@@ -360,6 +360,9 @@ C4没有停止线位置，不得把灯距或模型终点当成停止线距离，
 實況一律保持Tony原样。並排时地图卡片可拖曳，`small=off`才关闭；主要导航为導航王时Tony地图仍须能一键打开以改目的地。`npHub32`的介面清单为卡片（`NpScreen41`），新增介面须同时给缩图；版面选择以`at`较新者为准，经`window.__npLook`交给页面。
 4.9.23.42起外挂须自行保持地图显示：Tony 12/30起的`showMap`在3D画出前四帧后把`#mapPane`藏起来，左右分割与车机版面以`hidden`属性的MutationObserver立即还原；测试必须直接断言`#mapPane`可见，不能只查互相遮挡（隐藏的节点会被略过）。
 页面新增的`#roadAhead`、`#signalAhead`由`placeHints`移到同一画面内的空位，放不下时略去出口车道。
+4.9.23.43起另有「車機：全景」（`main=pano`，仅独占屏幕时，`carPlan`的`kind=pano`；并排时自动改用half/slim）：3D铺满，`spot=map`时Tony小地图、`spot=king`时预留導航王位置（`#npKing`）浮在右上角。
+「全景＋導航王」以`NpFloat43`用Android浮动窗口（`setLaunchBounds`＋`android.activity.windowingMode=5`）打开導航王，位置由页面`window.__npSpot()`给出；是否支持取决于装置，开成全屏时须说明做法并可改左右并排。
+路名来自App离线道路库（`Matcher.title`，只在同一条路时给出），经`__npRoad`的`road`交给页面，仅显示。车门只显示C4的`carState.doorOpen`（现代CAN-FD仅驾驶座），不得显示未传出的其他车门或后车厢状态。跟车、变道等会改C4设定的开关不放进全景。
 workflow须小于512KB。版本、验证状态和待办见`NAVIPILOT_PROJECT_HANDOFF.md`，下方命令仅适用于原始App。
 
 
