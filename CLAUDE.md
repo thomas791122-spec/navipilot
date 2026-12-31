@@ -358,6 +358,8 @@ C4没有停止线位置，不得把灯距或模型终点当成停止线距离，
 4.9.23.40起「導航王左右並排」不再写死包名，由`NpNaviKing40`按图标名称或厂商辨认手机上已安装的任何版本（含车机版A5i 3D+），多款时让使用者选；找不到时说明须与NaviPilot装在同一支手机。
 4.9.23.41起座舱有「車機版面」（外挂状态`look=car`、`main=drive|map`，仅新版座舱页）：按窗口比例自动分`full`（>=1.6，独占屏幕）、`half`（跟其他App各半）、`slim`（剩三分之一），由`carPlan`算位置、`arrangeCar`以行内样式摆放，关闭或进入實況／搜尋／编辑卡片时须全部还原。
 實況一律保持Tony原样。並排时地图卡片可拖曳，`small=off`才关闭；主要导航为導航王时Tony地图仍须能一键打开以改目的地。`npHub32`的介面清单为卡片（`NpScreen41`），新增介面须同时给缩图；版面选择以`at`较新者为准，经`window.__npLook`交给页面。
+4.9.23.42起外挂须自行保持地图显示：Tony 12/30起的`showMap`在3D画出前四帧后把`#mapPane`藏起来，左右分割与车机版面以`hidden`属性的MutationObserver立即还原；测试必须直接断言`#mapPane`可见，不能只查互相遮挡（隐藏的节点会被略过）。
+页面新增的`#roadAhead`、`#signalAhead`由`placeHints`移到同一画面内的空位，放不下时略去出口车道。
 workflow须小于512KB。版本、验证状态和待办见`NAVIPILOT_PROJECT_HANDOFF.md`，下方命令仅适用于原始App。
 
 
