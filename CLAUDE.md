@@ -363,7 +363,9 @@ C4没有停止线位置，不得把灯距或模型终点当成停止线距离，
 4.9.23.43起另有「車機：全景」（`main=pano`，仅独占屏幕时，`carPlan`的`kind=pano`；并排时自动改用half/slim）：3D铺满，`spot=map`时Tony小地图、`spot=king`时预留導航王位置（`#npKing`）浮在右上角。
 「全景＋導航王」以`NpFloat43`用Android浮动窗口（`setLaunchBounds`＋`android.activity.windowingMode=5`）打开導航王，位置由页面`window.__npSpot()`给出；是否支持取决于装置，开成全屏时须说明做法并可改左右并排。
 路名来自App离线道路库（`Matcher.title`，只在同一条路时给出），经`__npRoad`的`road`交给页面，仅显示。车门只显示C4的`carState.doorOpen`（现代CAN-FD仅驾驶座），不得显示未传出的其他车门或后车厢状态。跟车、变道等会改C4设定的开关不放进全景。
-workflow须小于512KB。版本、验证状态和待办见`NAVIPILOT_PROJECT_HANDOFF.md`，下方命令仅适用于原始App。
+4.9.23.44起座舱的NaviPilot设定页有「方向燈撥桿訊號」（`findLever`、`readLever`）：停妥时按下才读C4最近一段rlog，在网页Worker里用C4自带的`/js/vendor/fzstd.js`解压，只看`can`里的0x3C1、0x417（各8字节，检查码须符合）与停车辅助0x165/0x16A，结果写入本机纪录；
+不得发送CAN、不得代为打开C4的方向灯输出。Tony的方向灯箭头列`#signalBar`在车机版面由`placeArrows`放到大画面最低的空位，离开时须还原。
+workflow须小于512KB；压缩过的步骤共用`Write down the unpacker of the packed steps`写出的`/tmp/np_open`，执行前核对SHA-256，脚本内容不得改变。版本、验证状态和待办见`NAVIPILOT_PROJECT_HANDOFF.md`，下方命令仅适用于原始App。
 
 
 Windows 用 `gradlew.bat`，macOS/Linux 用 `./gradlew`（仓库根目录执行）：
