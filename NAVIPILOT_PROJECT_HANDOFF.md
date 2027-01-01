@@ -343,3 +343,4 @@
 - 紀錄寫 `NAVIKING_TAKES`（版本與入口）、`NAVIKING_GIVE`（方式）、`NAVIKING_GIVEN`（有沒有收到），不寫地名和座標。
 - 只讀 C4，不寫 C4 參數，不影響車速或轉向。
 - 待實機確認：A5i 3D+ 收到座標後會不會直接開始導航、浮動視窗裡能不能用。
+- Actions https://github.com/thomas791122-spec/navipilot/actions/runs/53088196209 已 success；簽章憑證與 v46 相同，可直接覆蓋安裝。APK SHA-256 `1872eff985da2ddc5f26cb8a2ee012cfce67edc15377c3cb97e47232f11830eb`。已驗證：新按鈕在八種螢幕尺寸、各種版面不擋其他按鈕；從 Google 分享進來、開始導航後可以帶過去；Tony `4bf5493f` 與 `c1196c55` 的座艙頁；28–46 的回歸測試與本機重放全部步驟。平板直立的分隔線標籤碰到把手是 43 起就有的已知小事。沒有導航王可用，真正交給導航王那一步未驗證。
