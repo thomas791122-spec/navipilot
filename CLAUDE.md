@@ -365,6 +365,8 @@ C4没有停止线位置，不得把灯距或模型终点当成停止线距离，
 路名来自App离线道路库（`Matcher.title`，只在同一条路时给出），经`__npRoad`的`road`交给页面，仅显示。车门只显示C4的`carState.doorOpen`（现代CAN-FD仅驾驶座），不得显示未传出的其他车门或后车厢状态。跟车、变道等会改C4设定的开关不放进全景。
 4.9.23.44起座舱的NaviPilot设定页有「方向燈撥桿訊號」（`findLever`、`readLever`）：停妥时按下才读C4最近一段rlog，在网页Worker里用C4自带的`/js/vendor/fzstd.js`解压，只看`can`里的0x3C1、0x417（各8字节，检查码须符合）与停车辅助0x165/0x16A，结果写入本机纪录；
 不得发送CAN、不得代为打开C4的方向灯输出。Tony的方向灯箭头列`#signalBar`在车机版面由`placeArrows`放到大画面最低的空位，离开时须还原。
+4.9.23.45起座舱的「接手後詢問原因」（外挂状态`ask`）预设`off`：只以CSS隐藏Tony的`#takeoverAsk`并保留`#dock`，C4的「行程 → 接手」清单照记；选`on`时车机版面由`placeAsk`放到大画面最下方，不得盖住音乐、按钮、车速与转弯。
+倒车提示`#reverseNote`须最先排位（`HINTS`顺序），任何版面都不得遮住；车机版面倒车时不显示`#roadAhead`。
 workflow须小于512KB；压缩过的步骤共用`Write down the unpacker of the packed steps`写出的`/tmp/np_open`，执行前核对SHA-256，脚本内容不得改变。版本、验证状态和待办见`NAVIPILOT_PROJECT_HANDOFF.md`，下方命令仅适用于原始App。
 
 
