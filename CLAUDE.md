@@ -370,6 +370,8 @@ C4没有停止线位置，不得把灯距或模型终点当成停止线距离，
 4.9.23.46起P换R（或N）时3D镜头先转回车后再拉高：`ride`只在页面绘制3D那一刻（`#scenePane`的`getBoundingClientRect`到该次绘制结束）让`gearShifter`读作`drive`，最多1.9秒；档位文字、警示与换页须始终用真实档位，倒车提示0.25秒内就要出现，Android关闭动画时不做；原车停车雷达（`parkingZones`）有感应时不转镜头，警示不得比Tony原页晚出现（`seeNear`）。
 Tony 1/1起的停车教学（`body[data-steps=true]`）占满整页，车机版面须暂时还原并让开；`[data-guide=offer]`按钮由`placeHints`放到3D画面内的空位，须可点。
 外挂同一作用域内函数不得重名（后者会盖掉前者）；模拟资料每次须给新物件，与C4相同。
+4.9.23.47起可把C4目前的目的地交给導航王：地图行程列的「導航王」（`#npGive`，装置有導航王时才显示）、全景卡片与介面菜单，都经`navipilot://kinggoal`由App读C4的`GET /api/navigation/destination`，不论目的地来自搜索、坐标或Google分享；不改C4的目的地，導航王的路线也不进入C4。
+交付方式由`NpGoal47.doors`决定：A5i 3D+（`com.kingwaytek.a5i_3d.plus`）与A6用`OutsideSharedActivity`收`ACTION_SEND`的「纬度,经度」，其他版本用`geo:0,0?q=`，都不行才复制地址；做法查自公开工具Amap-tools/gmap-to-king，未经实机验证。第一次会问有没有收到并按版本记住，行驶中不问；纪录只写方式与版本，不得写地名或坐标。
 workflow须小于512KB；压缩过的步骤共用`Write down the unpacker of the packed steps`写出的`/tmp/np_open`，执行前核对SHA-256，脚本内容不得改变。版本、验证状态和待办见`NAVIPILOT_PROJECT_HANDOFF.md`，下方命令仅适用于原始App。
 
 
