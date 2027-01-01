@@ -367,6 +367,9 @@ C4没有停止线位置，不得把灯距或模型终点当成停止线距离，
 不得发送CAN、不得代为打开C4的方向灯输出。Tony的方向灯箭头列`#signalBar`在车机版面由`placeArrows`放到大画面最低的空位，离开时须还原。
 4.9.23.45起座舱的「接手後詢問原因」（外挂状态`ask`）预设`off`：只以CSS隐藏Tony的`#takeoverAsk`并保留`#dock`，C4的「行程 → 接手」清单照记；选`on`时车机版面由`placeAsk`放到大画面最下方，不得盖住音乐、按钮、车速与转弯。
 倒车提示`#reverseNote`须最先排位（`HINTS`顺序），任何版面都不得遮住；车机版面倒车时不显示`#roadAhead`。
+4.9.23.46起P换R（或N）时3D镜头先转回车后再拉高：`ride`只在页面绘制3D那一刻（`#scenePane`的`getBoundingClientRect`到该次绘制结束）让`gearShifter`读作`drive`，最多1.9秒；档位文字、警示与换页须始终用真实档位，倒车提示0.25秒内就要出现，Android关闭动画时不做；原车停车雷达（`parkingZones`）有感应时不转镜头，警示不得比Tony原页晚出现（`seeNear`）。
+Tony 1/1起的停车教学（`body[data-steps=true]`）占满整页，车机版面须暂时还原并让开；`[data-guide=offer]`按钮由`placeHints`放到3D画面内的空位，须可点。
+外挂同一作用域内函数不得重名（后者会盖掉前者）；模拟资料每次须给新物件，与C4相同。
 workflow须小于512KB；压缩过的步骤共用`Write down the unpacker of the packed steps`写出的`/tmp/np_open`，执行前核对SHA-256，脚本内容不得改变。版本、验证状态和待办见`NAVIPILOT_PROJECT_HANDOFF.md`，下方命令仅适用于原始App。
 
 
