@@ -360,8 +360,7 @@ C4没有停止线位置，不得把灯距或模型终点当成停止线距离，
 實況一律保持Tony原样。並排时地图卡片可拖曳，`small=off`才关闭；主要导航为導航王时Tony地图仍须能一键打开以改目的地。`npHub32`的介面清单为卡片（`NpScreen41`），新增介面须同时给缩图；版面选择以`at`较新者为准，经`window.__npLook`交给页面。
 4.9.23.42起外挂须自行保持地图显示：Tony 12/30起的`showMap`在3D画出前四帧后把`#mapPane`藏起来，左右分割与车机版面以`hidden`属性的MutationObserver立即还原；测试必须直接断言`#mapPane`可见，不能只查互相遮挡（隐藏的节点会被略过）。
 页面新增的`#roadAhead`、`#signalAhead`由`placeHints`移到同一画面内的空位，放不下时略去出口车道。
-4.9.23.43起另有「車機：全景」（`main=pano`，仅独占屏幕时，`carPlan`的`kind=pano`；并排时自动改用half/slim）：3D铺满，`spot=map`时Tony小地图、`spot=king`时预留導航王位置（`#npKing`）浮在右上角。
-「全景＋導航王」以`NpFloat43`用Android浮动窗口（`setLaunchBounds`＋`android.activity.windowingMode=5`）打开導航王，位置由页面`window.__npSpot()`给出；是否支持取决于装置，开成全屏时须说明做法并可改左右并排。
+4.9.23.43起另有「車機：全景」（`main=pano`，仅独占屏幕时，`carPlan`的`kind=pano`；并排时自动改用half/slim）：3D铺满，Tony小地图浮在右上角。
 路名来自App离线道路库（`Matcher.title`，只在同一条路时给出），经`__npRoad`的`road`交给页面，仅显示。车门只显示C4的`carState.doorOpen`（现代CAN-FD仅驾驶座），不得显示未传出的其他车门或后车厢状态。跟车、变道等会改C4设定的开关不放进全景。
 4.9.23.44起座舱的NaviPilot设定页有「方向燈撥桿訊號」（`findLever`、`readLever`）：停妥时按下才读C4最近一段rlog，在网页Worker里用C4自带的`/js/vendor/fzstd.js`解压，只看`can`里的0x3C1、0x417（各8字节，检查码须符合）与停车辅助0x165/0x16A，结果写入本机纪录；
 不得发送CAN、不得代为打开C4的方向灯输出。Tony的方向灯箭头列`#signalBar`在车机版面由`placeArrows`放到大画面最低的空位，离开时须还原。
@@ -376,7 +375,11 @@ Tony 1/1起的停车教学（`body[data-steps=true]`）占满整页，车机版�
 行驶中地图没有可用GPS超过3秒时记`定位`一行。音乐没有歌时仍显示播放键，以系统媒体键`KEYCODE_MEDIA_PLAY`叫回上次的音乐App，不切换画面。从本App打开YouTube Music、導航王或Google地图而本App不在画面上时，`NpBack48`以「顯示在其他應用程式上層」显示「回 NaviPilot」按钮，只接收自己范围内的触摸；选好新歌后自动回来（`NpChosen48`，自己换到下一首不算，状态`back`可关）。没有权限时一切照旧，只询问一次。
 4.9.23.49起外挂可在使用者按下时改C4的两件事，其余一律不写：①声音参数`SoundLanguageVolume`、`SoundVolumeAdjust`（App内最小30%，因接手警告也会变小）、`SoundVolumeAdjustEngage`、`AutoNaviCountDownMode`（只影响倒数声音与数字，已核对不影响减速；C4每次启动恢复为2，状态`count=off`时每30秒核对一次再设为0），经`/api/param_set`；
 ②Jetlink名单：`listed`以`/api/tools`的只读`shell_cmd cat`检查`IOS_DEVICE`是否含`-both`，缺少时`addIpad`经C4自己的终端机`/ws/terminal?session=navipilot`写入`/data/np_ane.sh`并执行（git `post-merge`钩子，更新后自动补），以再次读取档案确认，不看终端机文字；重新开机走`/api/tools`的`reboot`并须再按一次确认，由C4自己的P档检查把关。行驶中不可用。任何车辆控制参数仍不得由App写入。
-workflow须小于512KB；压缩过的步骤共用`Write down the unpacker of the packed steps`写出的`/tmp/np_open`，执行前核对SHA-256，脚本内容不得改变。版本、验证状态和待办见`NAVIPILOT_PROJECT_HANDOFF.md`，下方命令仅适用于原始App。
+4.9.23.50起：①C4斷線或未連上時由`NpWait50`顯示等待畫面（`assets/np_wait50.html`，只能按App自己的按鈕），`cockpit.kt`每2秒用TCP 7000查一次，連上自動進座艙；座艙開著時連續三次（間隔5秒）沒回應才回等待畫面。20秒後才在本機所在的私有網段以`/api/heartbeat_status`找C4，找到只提示，按了才改位址。預設不再自動關閉App（`delay50`，0=等待連線）。
+②「C4 電源」`npPower50`：使用者按下並在確認框選擇後才送`/api/tools`的`reboot`或`/api/poweroff`；關機前先讀`/api/vehicle/summary`的`can_restart`，不在P檔且未熄火就不送（C4自己只擋啟用中）。不得自動重開或關機。
+③座艙的NaviPilot設定分為「C4／導航和音樂／畫面／檢查」四組，一次只顯示一組；Tony 1/2 16:26起設定鍵先開`#hubPanel`，外掛在最前面放`#npDoor`。`#wrapPanel`開在地圖上時不得切回左右分割，關閉後才切回。
+④已移除：導航王左右並排按鈕與浮動視窗（`NpFloat43`、`spot=king`、`#npKing`）、座艙設定頁的「目的地與導航來源」「語音提醒」，以及「全部功能」裡的導航來源、360° 雷達／Mapbox 3D、AI Vision入口（程式碼仍在重放步驟內）。導航王只以全螢幕開啟；已在系統分割畫面時才開在旁邊。
+workflow须小于512KB；4.9.23.50起压缩过的脚本合成一个封存档，由`Write down the packed steps (k of n)`写到`/tmp/np_scripts`，各步骤以`python3 /tmp/np_open <SHA-256>`取出并核对后执行，脚本内容不得改变。版本、验证状态和待办见`NAVIPILOT_PROJECT_HANDOFF.md`，下方命令仅适用于原始App。
 
 
 Windows 用 `gradlew.bat`，macOS/Linux 用 `./gradlew`（仓库根目录执行）：
