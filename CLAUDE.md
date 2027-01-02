@@ -372,6 +372,8 @@ Tony 1/1起的停车教学（`body[data-steps=true]`）占满整页，车机版�
 外挂同一作用域内函数不得重名（后者会盖掉前者）；模拟资料每次须给新物件，与C4相同。
 4.9.23.47起可把C4目前的目的地交给導航王：地图行程列的「導航王」（`#npGive`，装置有導航王时才显示）、全景卡片与介面菜单，都经`navipilot://kinggoal`由App读C4的`GET /api/navigation/destination`，不论目的地来自搜索、坐标或Google分享；不改C4的目的地，導航王的路线也不进入C4。
 交付方式由`NpGoal47.doors`决定：A5i 3D+（`com.kingwaytek.a5i_3d.plus`）与A6用`OutsideSharedActivity`收`ACTION_SEND`的「纬度,经度」，其他版本用`geo:0,0?q=`，都不行才复制地址；做法查自公开工具Amap-tools/gmap-to-king，未经实机验证。第一次会问有没有收到并按版本记住，行驶中不问；纪录只写方式与版本，不得写地名或坐标。
+4.9.23.48起设定页有「GPS 準不準」（`comparePlace`，与撥桿訊號共用`readRecord`）：停妥并按下才读C4前几趟rlog各两分钟，按`modelV2.actionModelSource`分有接／没接iPad，只取误差、GPS卫星讯号强度（gnssId=0）与定位是否可用，不读取也不记录经纬度；字段位置由`log.capnp`按Cap'n Proto规则算出，Tony改结构时须重算。
+行驶中地图没有可用GPS超过3秒时记`定位`一行。音乐没有歌时仍显示播放键，以系统媒体键`KEYCODE_MEDIA_PLAY`叫回上次的音乐App，不切换画面。从本App打开YouTube Music、導航王或Google地图而本App不在画面上时，`NpBack48`以「顯示在其他應用程式上層」显示「回 NaviPilot」按钮，只接收自己范围内的触摸；选好新歌后自动回来（`NpChosen48`，自己换到下一首不算，状态`back`可关）。没有权限时一切照旧，只询问一次。
 workflow须小于512KB；压缩过的步骤共用`Write down the unpacker of the packed steps`写出的`/tmp/np_open`，执行前核对SHA-256，脚本内容不得改变。版本、验证状态和待办见`NAVIPILOT_PROJECT_HANDOFF.md`，下方命令仅适用于原始App。
 
 
